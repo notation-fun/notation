@@ -4040,6 +4040,7 @@ dependencies = [
  "anyhow",
  "notation_dsl",
  "notation_macro",
+ "notation_model",
  "notation_proto",
  "ron",
  "serde",

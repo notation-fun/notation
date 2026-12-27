@@ -12,6 +12,7 @@ repository = { workspace = true }
 
 [dependencies]
 notation_proto = { workspace = true }
+notation_model = { workspace = true }
 notation_dsl  = { workspace = true }
 notation_macro  = { workspace = true }
 
