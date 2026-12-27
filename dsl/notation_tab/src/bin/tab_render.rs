@@ -7,37 +7,8 @@ use notation_tab::prelude::*;
 
 fn usage() {
     eprintln!(
-        "Usage: tab_render <input.rs|input.ron> --out <output.html> [--title <t>] [--artist <a>] [--source <s>] [--cols <n>]"
+        "Usage: tab_render <input.rs|input.ron> --out <output.html> [--title <t>] [--artist <a>] [--source <s>] [--back <href>] [--cols <n>]"
     );
-}
-
-fn infer_meta_from_rs(path: &str) -> (String, String, String) {
-    let mut title = Path::new(path)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("Untitled")
-        .replace('_', " ");
-    let mut artist = String::new();
-    let mut source = String::new();
-
-    if let Ok(content) = fs::read_to_string(path) {
-        for line in content.lines().take(15) {
-            let trimmed = line.trim();
-            if let Some(rest) = trimmed.strip_prefix("//") {
-                let rest = rest.trim();
-                if let Some(src) = rest.strip_prefix("Source:") {
-                    source = src.trim().to_string();
-                } else if !rest.starts_with("Tier ") && rest.contains(" - ") && artist.is_empty() {
-                    if let Some((t, a)) = rest.split_once(" - ") {
-                        title = t.trim().to_string();
-                        artist = a.trim().to_string();
-                    }
-                }
-            }
-        }
-    }
-
-    (title, artist, source)
 }
 
 fn load_tab(path: &str) -> anyhow::Result<Tab> {
@@ -61,6 +32,7 @@ fn main() {
     let mut title: Option<String> = None;
     let mut artist: Option<String> = None;
     let mut source: Option<String> = None;
+    let mut back_href: Option<String> = None;
     let mut cols: usize = 4;
 
     let mut i = 0;
@@ -81,6 +53,10 @@ fn main() {
             "--source" => {
                 i += 1;
                 source = args.get(i).cloned();
+            }
+            "--back" => {
+                i += 1;
+                back_href = args.get(i).cloned();
             }
             "--cols" => {
                 i += 1;
@@ -124,12 +100,13 @@ fn main() {
         }
     };
 
-    let (inf_title, inf_artist, inf_source) = infer_meta_from_rs(&input);
+    let meta = infer_song_meta(Path::new(&input));
     let opts = SongbookOptions {
-        title: title.unwrap_or(inf_title),
-        artist: artist.unwrap_or(inf_artist),
-        source: source.unwrap_or(inf_source),
+        title: title.unwrap_or(meta.title),
+        artist: artist.unwrap_or(meta.artist),
+        source: source.unwrap_or(meta.source),
         cols,
+        back_href,
     };
 
     let html = match render_songbook_html(&tab, &opts) {

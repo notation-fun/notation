@@ -11,6 +11,7 @@ pub struct SongbookOptions {
     pub artist: String,
     pub source: String,
     pub cols: usize,
+    pub back_href: Option<String>,
 }
 
 impl Default for SongbookOptions {
@@ -20,6 +21,7 @@ impl Default for SongbookOptions {
             artist: String::new(),
             source: String::new(),
             cols: 4,
+            back_href: None,
         }
     }
 }
@@ -77,28 +79,28 @@ fn syllable_idx(s: Syllable) -> usize {
     Semitones::from(s).0.rem_euclid(12) as usize
 }
 
-fn syllable_bg(s: Option<Syllable>) -> &'static str {
+pub(crate) fn syllable_bg(s: Option<Syllable>) -> &'static str {
     match s {
         Some(syl) => SYLLABLE_HEX[syllable_idx(syl)],
         None => "#999999",
     }
 }
 
-fn syllable_tint(s: Option<Syllable>) -> &'static str {
+pub(crate) fn syllable_tint(s: Option<Syllable>) -> &'static str {
     match s {
         Some(syl) => SYLLABLE_TINT[syllable_idx(syl)],
         None => "rgba(140, 130, 120, 0.10)",
     }
 }
 
-fn syllable_ink(s: Option<Syllable>) -> &'static str {
+pub(crate) fn syllable_ink(s: Option<Syllable>) -> &'static str {
     match s {
         Some(syl) => SYLLABLE_INK[syllable_idx(syl)],
         None => "#4A433D",
     }
 }
 
-fn escape_html(s: &str) -> String {
+pub(crate) fn escape_html(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -113,7 +115,7 @@ fn escape_html(s: &str) -> String {
     out
 }
 
-fn shape_label(entry: &model::LaneEntry) -> String {
+pub(crate) fn shape_label(entry: &model::LaneEntry) -> String {
     if let Some(m) = entry.prev_as_mark() {
         return ProtoEntry::trim_comments(&m);
     }
@@ -145,7 +147,7 @@ fn syllable_num_label(s: Syllable) -> &'static str {
     }
 }
 
-fn format_chord_degree_html(chord: &Chord) -> String {
+pub(crate) fn format_chord_degree_html(chord: &Chord) -> String {
     let root = syllable_num_label(chord.root);
     let intervals = chord.intervals.get_intervals();
     let has_minor3 = intervals.contains(&Interval::Minor3nd);
@@ -480,9 +482,9 @@ struct ChordSlotData {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-struct LyricTokenData {
-    text: Option<String>,
-    dur_key: i32,
+pub(crate) struct LyricTokenData {
+    pub text: Option<String>,
+    pub dur_key: i32,
 }
 
 #[derive(Clone)]
@@ -557,7 +559,7 @@ fn extract_chords(bar: &model::TabBar) -> Vec<ChordSlotData> {
     out
 }
 
-fn extract_lyrics(bar: &model::TabBar) -> Vec<LyricTokenData> {
+pub(crate) fn extract_lyrics(bar: &model::TabBar) -> Vec<LyricTokenData> {
     let mut out = Vec::new();
     if let Some(lyrics_lane) = bar.get_lane_of_kind(model::LaneKind::Lyrics, None) {
         for entry in &lyrics_lane.entries {
@@ -581,7 +583,7 @@ fn extract_lyrics(bar: &model::TabBar) -> Vec<LyricTokenData> {
 }
 
 /// Join lyric tokens into natural readable text (respecting hyphenated English syllables and CJK).
-fn join_lyrics_natural(tokens: &[LyricTokenData]) -> String {
+pub(crate) fn join_lyrics_natural(tokens: &[LyricTokenData]) -> String {
     let mut out = String::new();
     let mut prev_hyphen = false;
     let mut prev_cjk = false;
@@ -801,6 +803,26 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     font-weight: 800;
     letter-spacing: -0.02em;
     display: inline;
+  }}
+  .back-link {{
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline-strong);
+    background: #FFFFFF;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 11.5px;
+    font-weight: 700;
+    vertical-align: 2px;
+    transition: color 0.12s ease, border-color 0.12s ease;
+  }}
+  .back-link:hover {{
+    color: var(--ink);
+    border-color: var(--ink);
   }}
   .artist {{
     margin-left: 10px;
@@ -1563,7 +1585,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }}
-    .controls, .form-stepper, .deck-toolbar, .deck-tabs, .deck-peek {{ display: none !important; }}
+    .controls, .form-stepper, .deck-toolbar, .deck-tabs, .deck-peek, .back-link {{ display: none !important; }}
     .sheet {{ max-width: none; }}
     .rib-section, .phrase, .stanza, .skel-card {{ break-inside: avoid; }}
     .l-word {{ font-size: 11.5px; }}
@@ -1576,7 +1598,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
 <div class="sheet">
   <header class="header">
     <div class="title-block">
-      <h1>{title_esc}</h1>{artist_html}{source_html}
+      {back_html}<h1>{title_esc}</h1>{artist_html}{source_html}
     </div>
     <div class="meta-row">
       <span>{key_str}</span>
@@ -1600,6 +1622,13 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     </div>
   </div>
 "#,
+        back_html = match &opts.back_href {
+            Some(href) if !href.is_empty() => format!(
+                r#"<a class="back-link" href="{}" title="Back to Songbook">← Songbook</a>"#,
+                escape_html(href)
+            ),
+            _ => String::new(),
+        },
         artist_title = if artist_esc.is_empty() {
             String::new()
         } else {
