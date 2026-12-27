@@ -1566,6 +1566,8 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   .hskel-phrase .rib-row {{ min-height: 21px; }}
   .hskel-phrase .rib-seg {{ padding: 2px 4px 2px; gap: 3px; }}
   .hskel-phrase .rib-name {{ font-size: 11px; }}
+  .hskel-phrase .rib-var-line .rib-name {{ font-size: 9.8px; letter-spacing: -0.02em; }}
+  .hskel-phrase .rib-var-line .rib-seg {{ padding: 2px 2.5px; }}
   .hskel-phrase .rib-var-line {{ cursor: pointer; transition: opacity 0.14s ease; }}
   .hskel-phrase .rib-var-line:hover {{ filter: brightness(0.95); }}
   .hskel-phrase .rib-var-line.dimmed {{ opacity: 0.34; }}
