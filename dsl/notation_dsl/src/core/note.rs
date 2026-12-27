@@ -1,5 +1,5 @@
 use fehler::throws;
-use notation_proto::prelude::{Note, Pitch, Syllable};
+use notation_proto::prelude::{Note, Pitch, PitchSign, Semitones, Syllable};
 use proc_macro2::TokenStream;
 use quote::{quote, ToTokens};
 use syn::parse::{Error, Parse, ParseStream};
@@ -21,7 +21,13 @@ impl Parse for NoteDsl {
     fn parse(input: ParseStream) -> Self {
         let octave_tweak = OctaveTweakDsl::try_parse(input);
         let pitch_name = input.parse::<PitchNameDsl>()?;
-        let pitch_sign = input.parse::<PitchSignDsl>()?;
+        let mut pitch_sign = input.parse::<PitchSignDsl>()?;
+        if pitch_name.suffix_semitones != 0 {
+            let total = pitch_name.suffix_semitones + pitch_sign.semitones();
+            pitch_sign = PitchSignDsl {
+                sign: PitchSign::from(Semitones(total)),
+            };
+        }
         NoteDsl {
             octave_tweak,
             pitch_name,
@@ -62,5 +68,32 @@ impl NoteDsl {
             let pitch = Pitch::new(pitch_name.name, pitch_sign.sign);
             Context::calc_note_from_pitch(octave_tweak, &pitch)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use notation_proto::prelude::PitchName;
+
+    #[test]
+    fn parses_flat_syllable_and_letter_notes() {
+        let n = syn::parse_str::<NoteDsl>(".6b").unwrap();
+        assert!(n.pitch_name.from_syllable);
+        assert_eq!(n.pitch_name.name, PitchName::A);
+        assert_eq!(n.pitch_sign.sign, PitchSign::Flat);
+
+        let n_sharp = syn::parse_str::<NoteDsl>("^2#").unwrap();
+        assert!(n_sharp.pitch_name.from_syllable);
+        assert_eq!(n_sharp.pitch_name.name, PitchName::D);
+        assert_eq!(n_sharp.pitch_sign.sign, PitchSign::Sharp);
+
+        let n_letter = syn::parse_str::<NoteDsl>("Bb").unwrap();
+        assert!(!n_letter.pitch_name.from_syllable);
+        assert_eq!(n_letter.pitch_name.name, PitchName::B);
+        assert_eq!(n_letter.pitch_sign.sign, PitchSign::Flat);
+
+        let n_dbl = syn::parse_str::<NoteDsl>("7bb").unwrap();
+        assert_eq!(n_dbl.pitch_sign.sign, PitchSign::DoubleFlat);
     }
 }

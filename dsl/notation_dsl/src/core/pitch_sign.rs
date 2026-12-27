@@ -34,4 +34,13 @@ impl PitchSignDsl {
     pub fn peek(input: ParseStream) -> bool {
         input.peek(Token![#]) || input.peek(Token![%])
     }
+    pub fn semitones(&self) -> i8 {
+        match self.sign {
+            PitchSign::DoubleFlat => -2,
+            PitchSign::Flat => -1,
+            PitchSign::Natural => 0,
+            PitchSign::Sharp => 1,
+            PitchSign::DoubleSharp => 2,
+        }
+    }
 }
