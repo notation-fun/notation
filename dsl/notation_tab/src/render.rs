@@ -43,20 +43,21 @@ const SYLLABLE_HEX: [&str; 12] = [
     "#8E99FF", // 11: Ti (Blue)
 ];
 
-/// Soft ribbon background tints (18–22% visual weight on warm paper).
+/// Calm editorial watercolor tints (8–12% visual weight) so lyrics stay airy & readable
+/// while the top accent stripe and chord labels carry crisp Moveable-Do identity.
 const SYLLABLE_TINT: [&str; 12] = [
-    "rgba(239, 112, 113, 0.17)", // 0: Do
-    "rgba(153,  87,  44, 0.16)", // 1: Di / Ra
-    "rgba(238, 203,  22, 0.22)", // 2: Re
-    "rgba( 85, 140, 127, 0.17)", // 3: Ri / Me
-    "rgba(148, 216, 255, 0.26)", // 4: Mi
-    "rgba(246,  94, 186, 0.16)", // 5: Fa
-    "rgba(153,  45,  66, 0.16)", // 6: Fi / Se
-    "rgba(244, 169,  99, 0.22)", // 7: So
-    "rgba(161, 124,  43, 0.17)", // 8: Si / Le
-    "rgba(163, 220,  91, 0.22)", // 9: La
-    "rgba( 95, 120,  90, 0.17)", // 10: Li / Te
-    "rgba(142, 153, 255, 0.20)", // 11: Ti
+    "rgba(239, 112, 113, 0.09)", // 0: Do
+    "rgba(153,  87,  44, 0.09)", // 1: Di / Ra
+    "rgba(238, 203,  22, 0.12)", // 2: Re
+    "rgba( 85, 140, 127, 0.09)", // 3: Ri / Me
+    "rgba(148, 216, 255, 0.14)", // 4: Mi
+    "rgba(246,  94, 186, 0.08)", // 5: Fa
+    "rgba(153,  45,  66, 0.08)", // 6: Fi / Se
+    "rgba(244, 169,  99, 0.12)", // 7: So
+    "rgba(161, 124,  43, 0.09)", // 8: Si / Le
+    "rgba(163, 220,  91, 0.11)", // 9: La
+    "rgba( 95, 120,  90, 0.09)", // 10: Li / Te
+    "rgba(142, 153, 255, 0.10)", // 11: Ti
 ];
 
 /// Darker text-safe shade for chord labels on light paper.
@@ -125,49 +126,74 @@ pub(crate) fn shape_label(entry: &model::LaneEntry) -> String {
     String::new()
 }
 
-fn syllable_num_label(s: Syllable) -> &'static str {
-    match s {
-        Syllable::Do => "1",
-        Syllable::Di => "♯1",
-        Syllable::Ra => "♭2",
-        Syllable::Re => "2",
-        Syllable::Ri => "♯2",
-        Syllable::Me => "♭3",
-        Syllable::Mi => "3",
-        Syllable::Fa => "4",
-        Syllable::Fi => "♯4",
-        Syllable::Se => "♭5",
-        Syllable::So => "5",
-        Syllable::Si => "♯5",
-        Syllable::Le => "♭6",
-        Syllable::La => "6",
-        Syllable::Li => "♯6",
-        Syllable::Te => "♭7",
-        Syllable::Ti => "7",
+fn syllable_roman(s: Syllable, lowercase: bool) -> &'static str {
+    match (s, lowercase) {
+        (Syllable::Do, false) => "I",
+        (Syllable::Do, true) => "i",
+        (Syllable::Di, false) => "♯I",
+        (Syllable::Di, true) => "♯i",
+        (Syllable::Ra, false) => "♭II",
+        (Syllable::Ra, true) => "♭ii",
+        (Syllable::Re, false) => "II",
+        (Syllable::Re, true) => "ii",
+        (Syllable::Ri, false) => "♯II",
+        (Syllable::Ri, true) => "♯ii",
+        (Syllable::Me, false) => "♭III",
+        (Syllable::Me, true) => "♭iii",
+        (Syllable::Mi, false) => "III",
+        (Syllable::Mi, true) => "iii",
+        (Syllable::Fa, false) => "IV",
+        (Syllable::Fa, true) => "iv",
+        (Syllable::Fi, false) => "♯IV",
+        (Syllable::Fi, true) => "♯iv",
+        (Syllable::Se, false) => "♭V",
+        (Syllable::Se, true) => "♭v",
+        (Syllable::So, false) => "V",
+        (Syllable::So, true) => "v",
+        (Syllable::Si, false) => "♯V",
+        (Syllable::Si, true) => "♯v",
+        (Syllable::Le, false) => "♭VI",
+        (Syllable::Le, true) => "♭vi",
+        (Syllable::La, false) => "VI",
+        (Syllable::La, true) => "vi",
+        (Syllable::Li, false) => "♯VI",
+        (Syllable::Li, true) => "♯vi",
+        (Syllable::Te, false) => "♭VII",
+        (Syllable::Te, true) => "♭vii",
+        (Syllable::Ti, false) => "VII",
+        (Syllable::Ti, true) => "vii",
     }
 }
 
 pub(crate) fn format_chord_degree_html(chord: &Chord) -> String {
-    let root = syllable_num_label(chord.root);
     let intervals = chord.intervals.get_intervals();
     let has_minor3 = intervals.contains(&Interval::Minor3nd);
+    let has_major3 = intervals.contains(&Interval::Major3nd);
+    let has_p4 = intervals.contains(&Interval::Perfect4th);
     let has_dim5 = intervals.contains(&Interval::Diminished5th);
+    let has_aug5 = intervals.contains(&Interval::Augmented5th);
     let has_min7 = intervals.contains(&Interval::Minor7th);
     let has_maj7 = intervals.contains(&Interval::Major7th);
+    let has_dim7 = intervals.contains(&Interval::Diminished7th);
     let has_maj6 = intervals.contains(&Interval::Major6th);
-    let mut qual = String::new();
-    if has_minor3 {
-        qual.push('m');
-    }
-    if has_dim5 {
-        qual.push('°');
-    }
-    let ext = if has_maj7 {
-        "<sup>M7</sup>"
+
+    let root = syllable_roman(chord.root, has_minor3);
+    let ext = if has_minor3 && has_dim5 && has_min7 {
+        "<sup>ø7</sup>"
+    } else if has_minor3 && has_dim5 && has_dim7 {
+        "<sup>°7</sup>"
+    } else if has_dim5 {
+        "<sup>°</sup>"
+    } else if has_aug5 {
+        "<sup>+</sup>"
+    } else if has_maj7 {
+        "<sup>Δ7</sup>"
     } else if has_min7 {
         "<sup>7</sup>"
     } else if has_maj6 {
         "<sup>6</sup>"
+    } else if !has_minor3 && !has_major3 && has_p4 {
+        "<sup>sus4</sup>"
     } else {
         ""
     };
@@ -181,7 +207,7 @@ pub(crate) fn format_chord_degree_html(chord: &Chord) -> String {
         Some(Interval::Major2nd) => "/2",
         _ => "",
     };
-    format!("{root}{qual}{ext}{bass}")
+    format!("{root}{ext}{bass}")
 }
 
 /// Render a crisp 6-string guitar chord diagram as inline SVG.
@@ -361,11 +387,8 @@ fn render_tab_svg(
 ) -> String {
     let w = 220.0f32;
     let h = 66.0f32;
-    let pad_l = 10.0f32;
-    let pad_r = 10.0f32;
     let top = 8.0f32;
     let line_gap = 10.0f32;
-    let inner_w = w - pad_l - pad_r;
     let bar_units = bar.bar_units().0.max(0.001);
 
     let mut svg = String::new();
@@ -376,7 +399,7 @@ fn render_tab_svg(
 
     let beats = meta.signature.bar_beats.max(1) as usize;
     for b in 1..beats {
-        let bx = pad_l + (b as f32 / beats as f32) * inner_w;
+        let bx = (b as f32 / beats as f32) * w;
         let _ = write!(
             svg,
             r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#ECE2D7" stroke-width="0.8" stroke-dasharray="2,2"/>"##,
@@ -408,54 +431,71 @@ fn render_tab_svg(
                 continue;
             }
             let frac = (entry.props.in_bar_pos.0 / bar_units).clamp(0.0, 0.96);
-            let x = pad_l + frac * inner_w;
+            // Left-align each TAB note column on the true 0%–100% beat grid (+2.5px inset)
+            // so Beat 1 has the exact same crisp left margin as Beats 2, 3, and 4!
+            let x_left = frac * w + 2.5;
             let fb_shape = bar.get_fretted_shape6(entry);
 
-            if notes.len() >= 2 {
-                let min_s = notes.iter().map(|n| n.string).min().unwrap_or(1).clamp(1, 6);
-                let max_s = notes.iter().map(|n| n.string).max().unwrap_or(6).clamp(1, 6);
+            let resolved_notes: Vec<(u8, String, Option<Syllable>)> = notes
+                .iter()
+                .filter(|pn| pn.string >= 1 && pn.string <= 6)
+                .map(|pn| {
+                    let (fret_str, syl) = if let Some((fb, shape)) = fb_shape {
+                        match fb.shape_pick_fret_note(&meta.scale, &meta.key, &shape, *pn) {
+                            Some((fret, note)) => (fret.to_string(), Some(note.syllable)),
+                            None => (
+                                pn.fret.map(|f| f.to_string()).unwrap_or_else(|| "x".to_string()),
+                                None,
+                            ),
+                        }
+                    } else {
+                        (
+                            pn.fret.map(|f| f.to_string()).unwrap_or_else(|| "x".to_string()),
+                            None,
+                        )
+                    };
+                    (pn.string, fret_str, syl)
+                })
+                .collect();
+
+            if resolved_notes.is_empty() {
+                continue;
+            }
+            let col_w: f32 = if resolved_notes.iter().any(|(_, fs, _)| fs.len() > 1) {
+                13.5
+            } else {
+                10.5
+            };
+            let cx = (x_left + col_w / 2.0).min(w - col_w / 2.0 - 1.0);
+
+            if resolved_notes.len() >= 2 {
+                let min_s = resolved_notes.iter().map(|(s, _, _)| *s).min().unwrap_or(1);
+                let max_s = resolved_notes.iter().map(|(s, _, _)| *s).max().unwrap_or(6);
                 let y1 = top + ((min_s - 1) as f32) * line_gap;
                 let y2 = top + ((max_s - 1) as f32) * line_gap;
                 let _ = write!(
                     svg,
                     r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#B89F8A" stroke-width="1.0"/>"##,
-                    x, y1, x, y2
+                    cx, y1, cx, y2
                 );
             }
 
-            for pn in notes {
-                if pn.string < 1 || pn.string > 6 {
-                    continue;
-                }
-                let y = top + ((pn.string - 1) as f32) * line_gap;
-                let (fret_str, syl) = if let Some((fb, shape)) = fb_shape {
-                    match fb.shape_pick_fret_note(&meta.scale, &meta.key, &shape, pn) {
-                        Some((fret, note)) => (fret.to_string(), Some(note.syllable)),
-                        None => (
-                            pn.fret.map(|f| f.to_string()).unwrap_or_else(|| "x".to_string()),
-                            None,
-                        ),
-                    }
-                } else {
-                    (
-                        pn.fret.map(|f| f.to_string()).unwrap_or_else(|| "x".to_string()),
-                        None,
-                    )
-                };
+            for (string, fret_str, syl) in resolved_notes {
+                let y = top + ((string - 1) as f32) * line_gap;
                 let bg = syllable_bg(syl);
                 let ink = syllable_ink(syl);
                 let pill_w = if fret_str.len() > 1 { 13.5 } else { 10.5 };
                 let _ = write!(
                     svg,
                     r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="9.6" rx="3" fill="{bg}" fill-opacity="0.30" stroke="{ink}" stroke-width="0.7"/>"#,
-                    x - pill_w / 2.0,
+                    cx - pill_w / 2.0,
                     y - 4.8,
                     pill_w
                 );
                 let _ = write!(
                     svg,
                     r##"<text x="{:.1}" y="{:.1}" font-size="8.2" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#1E1915" text-anchor="middle">{fret_str}</text>"##,
-                    x,
+                    cx,
                     y + 2.9
                 );
             }
@@ -606,8 +646,8 @@ pub(crate) fn join_lyrics_natural(tokens: &[LyricTokenData]) -> String {
     out
 }
 
-/// Render a single harmonic ribbon cell (chromesthesia-colored strip with chord name + degree).
-fn render_ribbon_segments(slots: &[ChordSlotData], compact_deg: bool) -> String {
+/// Render a single harmonic ribbon cell (chromesthesia-colored strip; mutually exclusive name vs Roman numeral).
+fn render_ribbon_segments(slots: &[ChordSlotData], _compact_deg: bool) -> String {
     let mut s = String::new();
     for slot in slots {
         let dur = (slot.dur_key as f32) / 1000.0;
@@ -619,14 +659,14 @@ fn render_ribbon_segments(slots: &[ChordSlotData], compact_deg: bool) -> String 
         } else {
             escape_html(&slot.label)
         };
-        let deg_span = if !compact_deg && !slot.label.is_empty() && !slot.degree_html.is_empty() {
-            format!(r#"<span class="rib-deg">{}</span>"#, slot.degree_html)
+        let deg_html = if slot.degree_html.is_empty() {
+            name_html.clone()
         } else {
-            String::new()
+            slot.degree_html.clone()
         };
         let _ = write!(
             s,
-            r#"<div class="rib-seg" style="flex:{dur:.4} 1 0;background:{tint};border-top-color:{accent};color:{ink}"><span class="rib-name">{name_html}</span>{deg_span}</div>"#
+            r#"<div class="rib-seg" style="flex:{dur:.4} 1 0;background:{tint};border-top-color:{accent};color:{ink}"><span class="rib-name">{name_html}</span><span class="rib-roman">{deg_html}</span></div>"#
         );
     }
     s
@@ -649,6 +689,55 @@ fn render_lyric_flex(tokens: &[LyricTokenData]) -> String {
             }
         }
     }
+    s
+}
+
+/// Exact beat-positioned lyric track using each entry's true `in_bar_pos / bar_units`
+/// (true 0%–100% beat grid matching `render_tab_svg` and `render_beat_grid`).
+fn render_lyric_beat_positioned(bar: &model::TabBar) -> String {
+    let mut s = String::new();
+    let bar_units = bar.bar_units().0.max(0.001);
+    if let Some(lyrics_lane) = bar.get_lane_of_kind(model::LaneKind::Lyrics, None) {
+        for entry in &lyrics_lane.entries {
+            let dur = Units::from(entry.proto().duration()).0;
+            if dur <= 0.0001 {
+                continue;
+            }
+            if let ProtoEntry::Lyric(LyricEntry::Word(word, _)) = entry.proto() {
+                if word.text.is_empty() {
+                    continue;
+                }
+                let frac = (entry.props.in_bar_pos.0 / bar_units).clamp(0.0, 0.94);
+                let left_pct = frac * 100.0;
+                let fast_cls = if (dur / bar_units) <= 0.085 {
+                    " l-fast"
+                } else {
+                    ""
+                };
+                let _ = write!(
+                    s,
+                    r#"<span class="l-pos{fast_cls}" style="left:{left_pct:.3}%">{}</span>"#,
+                    escape_html(&word.text)
+                );
+            }
+        }
+    }
+    s
+}
+
+/// Subtle vertical beat guides + jazz rhythm slashes (`/ / / /`) on the true 0%–100% beat grid.
+fn render_beat_grid(beats: usize) -> String {
+    let beats = beats.max(1);
+    let mut s = String::from(r#"<div class="deck-beat-grid" aria-hidden="true">"#);
+    for b in 0..beats {
+        let left_pct = (b as f32 / beats as f32) * 100.0;
+        let line_cls = if b == 0 { "deck-beat-mark first" } else { "deck-beat-mark" };
+        let _ = write!(
+            s,
+            r#"<span class="{line_cls}" style="left:{left_pct:.3}%"><span class="deck-beat-slash"></span></span>"#
+        );
+    }
+    s.push_str("</div>");
     s
 }
 
@@ -910,15 +999,21 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     border-color: #2C2520;
   }}
 
-  /* Quiet Monochrome Form Roadmap (always at top) */
+  /* Quiet Monochrome Form Roadmap (sticky top bar) */
   .form-strip {{
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(252, 249, 244, 0.96);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 5px;
-    padding: 6px 0 9px;
+    padding: 8px 0;
     border-bottom: 1px solid var(--hairline);
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }}
   .form-kicker {{
     font-size: 10.5px;
@@ -1051,7 +1146,8 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     width: 100%;
     height: 60px;
   }}
-  body.hide-tabs .tab-strip,
+  .deck-section[data-sec-tab="off"] .tab-strip {{ display: none; }}
+  body.hide-tabs .view-ribbons .tab-strip,
   body.hide-tabs .riff-card {{ display: none !important; }}
 
   /* =========================================================
@@ -1141,7 +1237,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   }}
   .tab-cell {{
     border-right: 1px solid var(--hairline);
-    padding: 2px 3px;
+    padding: 2px 0;
   }}
   .tab-cell:last-child {{ border-right: none; }}
   .lyric-band {{
@@ -1239,6 +1335,56 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     color: #FCF9F4;
     border-color: #26201C;
   }}
+  .deck-step-pill {{
+    appearance: none;
+    background: #F4EFE7;
+    border: 1px solid var(--hairline);
+    border-radius: 5px;
+    padding: 2px 9px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--muted);
+    cursor: pointer;
+  }}
+  .deck-step-pill:hover {{
+    color: var(--ink);
+    border-color: var(--hairline-strong);
+    background: #ECE5DA;
+  }}
+  .deck-step-pill.active {{
+    background: #26201C;
+    color: #FCF9F4;
+    border-color: #26201C;
+  }}
+  .deck-tab-btn {{
+    appearance: none;
+    background: transparent;
+    border: 1px dashed var(--hairline-strong);
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    cursor: pointer;
+    margin-right: 4px;
+  }}
+  .deck-tab-btn:hover {{
+    color: var(--ink);
+    border-style: solid;
+    border-color: var(--ink);
+  }}
+  .deck-tab-btn.active {{
+    background: #26201C;
+    color: #FCF9F4;
+    border-style: solid;
+    border-color: #26201C;
+  }}
+  .util-btn.partial {{
+    border-color: #26201C;
+    color: var(--ink);
+    background: #EFE9DF;
+  }}
 
   /* The physical Z-stack container */
   .deck-stage {{
@@ -1278,7 +1424,8 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     background: #FFFFFF;
     border: 1px solid var(--hairline-strong);
     border-radius: 10px;
-    padding: 10px 12px 12px;
+    overflow: hidden;
+    padding: 0;
     box-shadow: 0 4px 16px rgba(40, 28, 18, 0.07);
     transition: transform 0.22s ease, box-shadow 0.22s ease;
   }}
@@ -1304,7 +1451,8 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     background: #FFFFFF;
     border: 1px solid var(--hairline-strong);
     border-radius: 10px;
-    padding: 10px 12px;
+    overflow: hidden;
+    padding: 0;
     box-shadow: 0 3px 12px rgba(40, 28, 18, 0.06);
     transform: rotateX(2deg);
     transform-origin: top center;
@@ -1318,26 +1466,155 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     font-size: 10.5px;
     font-weight: 800;
     color: var(--muted);
-    margin-bottom: 5px;
+    padding: 7px 12px 5px;
+    background: #FAF7F2;
+    border-bottom: 1px solid var(--hairline);
     text-transform: uppercase;
     letter-spacing: 0.06em;
   }}
   body.deck-fanout .fanout-badge {{ display: block; }}
+  .deck-unrolled {{ display: none; }}
+  body.unroll-form .deck-grouped {{ display: none; }}
+  body.unroll-form .deck-unrolled {{ display: block; }}
   .deck-phrase {{
-    margin-bottom: 8px;
+    padding: 10px 12px;
+    background: #FFFFFF;
+    margin: 0;
   }}
-  .deck-phrase:last-child {{ margin-bottom: 0; }}
+  .deck-phrase + .deck-phrase {{
+    border-top: 1px solid rgba(90, 72, 56, 0.06);
+  }}
+  .deck-phrase.phrase-even {{
+    background: #FAF8F5;
+  }}
+  .deck-section[data-sec-tab="on"] .deck-phrase {{
+    padding: 13px 12px 12px;
+  }}
   .deck-phrase-grid {{
     display: grid;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  }}
+  /* Chord / Roman label row sitting cleanly ABOVE the colored bar (outside the bar!) */
+  .deck-phrase-chords {{
+    margin-bottom: 2px;
+  }}
+  body[data-chord-mode="off"] .deck-phrase-chords.has-lyrics {{
+    display: none;
+  }}
+  .deck-bar-chords-above {{
+    display: flex;
+    padding: 0;
+    min-width: 0;
+  }}
+  .deck-phrase .tab-strip {{
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 3px;
+  }}
+  /* Unified color-backed bar — identical geometry in all 3 chord display modes */
+  .deck-bars-row {{
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--hairline);
+  }}
+  .deck-bar {{
+    position: relative;
+    height: 34px;
+    border-right: 1px solid rgba(90, 72, 56, 0.18);
+  }}
+  .deck-bar:last-child {{ border-right: none; }}
+  .deck-bar-bg {{
+    position: absolute;
+    inset: 0;
+    display: flex;
+    pointer-events: none;
+    z-index: 0;
+  }}
+  .deck-bg-seg {{
+    border-top: 2.5px solid transparent;
+    border-right: 1px dashed rgba(90, 72, 56, 0.14);
+  }}
+  .deck-bg-seg:last-child {{ border-right: none; }}
+  .deck-beat-grid {{
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+  }}
+  .deck-beat-mark {{
+    position: absolute;
+    top: 2.5px;
+    bottom: 0;
+    border-left: 1px dashed rgba(90, 72, 56, 0.18);
+  }}
+  .deck-beat-mark.first {{
+    border-left: none;
+  }}
+  .deck-beat-slash {{
+    display: none;
+    position: absolute;
+    top: 4px;
+    left: 2px;
+    width: 2.2px;
+    height: 7px;
+    background: rgba(90, 72, 56, 0.36);
+    border-radius: 1px;
+    transform: skewX(-24deg);
+  }}
+  body.show-beat-slashes .deck-beat-slash {{ display: block; }}
+  /* Mutually exclusive chord name vs Jazz Roman numeral display */
+  .rib-roman {{
+    display: none;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }}
+  .hskel-phrase .rib-roman {{ font-size: 11px; }}
+  .hskel-phrase .rib-var-line .rib-roman {{ font-size: 9.8px; }}
+  .deck-ch-seg .rib-roman {{ font-size: 12px; }}
+  body[data-chord-mode="roman"] .rib-name {{ display: none; }}
+  body[data-chord-mode="roman"] .rib-roman {{ display: inline; }}
+  .deck-ch-seg {{
+    padding: 0 3px;
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    overflow: hidden;
+  }}
+  .deck-ch-seg .rib-name {{ font-size: 12px; }}
+  .deck-bar-lyrics {{
+    position: relative;
+    z-index: 2;
+    height: 100%;
+  }}
+  .deck-bar-lyrics .l-pos {{
+    position: absolute;
+    top: 52%;
+    transform: translateY(-50%);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #1D1713;
+    white-space: nowrap;
+    line-height: 1;
+    padding-left: 3px;
+  }}
+  body.show-beat-slashes .deck-bar-lyrics .l-pos {{
+    top: 64%;
+  }}
+  .deck-bar-lyrics .l-pos.l-fast {{
+    font-size: 10.5px;
+    letter-spacing: -0.03em;
   }}
   .deck-flow-footer {{
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: 8px;
-    padding-top: 6px;
-    border-top: 1px dashed var(--hairline);
+    margin-top: 0;
+    padding: 7px 12px 8px;
+    border-top: 1px solid var(--hairline);
+    background: #FFFFFF;
     font-size: 11px;
     color: var(--quiet);
   }}
@@ -1508,19 +1785,65 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
      ========================================================= */
   .hybrid-layout {{
     display: grid;
-    grid-template-columns: minmax(235px, 26%) 1fr;
+    grid-template-columns: minmax(236px, 23.5%) 1fr;
     gap: 18px;
-    align-items: start;
+    align-items: stretch;
   }}
   .hybrid-rail {{
+    min-width: 0;
+  }}
+  .hybrid-rail-sticky {{
     position: sticky;
-    top: 12px;
+    top: 50px;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    max-height: calc(100vh - 24px);
+    height: 100%;
+    max-height: calc(100vh - 64px);
     overflow-y: auto;
     padding-right: 2px;
+  }}
+  .rail-controls {{
+    background: #FFFFFF;
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    padding: 9px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: auto;
+  }}
+  .rail-controls-head {{
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--quiet);
+  }}
+  .rail-controls .mode-tabs {{
+    display: flex;
+    width: 100%;
+    padding: 2.5px;
+  }}
+  .rail-controls .mode-tab {{
+    flex: 1;
+    padding: 4px 4px;
+    font-size: 11px;
+    text-align: center;
+    white-space: nowrap;
+  }}
+  .rail-controls .util-btns {{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }}
+  .rail-controls .util-btn {{
+    padding: 4px 6px;
+    font-size: 11px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }}
   .hybrid-rail-head {{
     display: flex;
@@ -1550,9 +1873,36 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   }}
   .hskel-card-head {{
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     margin-bottom: 5px;
+    gap: 6px;
+  }}
+  .hskel-pills {{
+    display: inline-flex;
+    gap: 3px;
+  }}
+  .hskel-pill {{
+    appearance: none;
+    background: #F4EFE7;
+    border: 1px solid var(--hairline);
+    border-radius: 4px;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.55;
+    color: var(--muted);
+    cursor: pointer;
+  }}
+  .hskel-pill:hover {{
+    color: var(--ink);
+    border-color: var(--hairline-strong);
+    background: #EAE2D6;
+  }}
+  .hskel-pill.active {{
+    background: #26201C;
+    color: #FCF9F4;
+    border-color: #26201C;
   }}
   .hskel-phrase {{
     display: grid;
@@ -1598,6 +1948,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     padding: 10px 18px 24px;
   }}
   body.stand-mode .controls,
+  body.stand-mode .rail-controls,
   body.stand-mode .deck-toolbar,
   body.stand-mode .source,
   body.stand-mode .footer {{
@@ -1609,22 +1960,21 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   }}
   .stand-exit-btn {{
     display: none;
-    position: fixed;
-    right: 14px;
-    bottom: 14px;
-    z-index: 50;
     appearance: none;
-    background: rgba(38, 32, 28, 0.88);
+    background: #26201C;
     color: #FCF9F4;
     border: none;
     border-radius: 999px;
-    padding: 6px 13px;
-    font-size: 12px;
+    padding: 3px 10px;
+    font-size: 11px;
     font-weight: 700;
     cursor: pointer;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    margin-left: 4px;
   }}
-  body.stand-mode .stand-exit-btn {{ display: inline-flex; align-items: center; gap: 5px; }}
+  .stand-exit-btn:hover {{
+    background: #3D342E;
+  }}
+  body.stand-mode .stand-exit-btn {{ display: inline-flex; align-items: center; gap: 4px; }}
   .hskel-volta-lbl {{
     font-size: 9.5px;
     font-weight: 700;
@@ -1662,7 +2012,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   @media (max-width: 900px) {{
     body {{ padding: 12px; }}
     .skel-layout, .hybrid-layout {{ grid-template-columns: 1fr; }}
-    .skel-rail, .hybrid-rail {{ position: static; max-height: none; }}
+    .skel-rail, .hybrid-rail-sticky {{ position: static; height: auto; max-height: none; }}
   }}
   @media print {{
     @page {{ size: auto; margin: 9mm; }}
@@ -1672,7 +2022,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }}
-    .controls, .form-stepper, .deck-toolbar, .deck-tabs, .deck-peek, .back-link, .deck-flow-footer, .stand-exit-btn {{ display: none !important; }}
+    .controls, .rail-controls, .form-stepper, .deck-toolbar, .deck-tabs, .deck-peek, .back-link, .deck-flow-footer, .stand-exit-btn {{ display: none !important; }}
     .sheet {{ max-width: none; }}
     .rib-section, .phrase, .stanza, .skel-card {{ break-inside: avoid; }}
     .l-word {{ font-size: 11.5px; }}
@@ -1681,7 +2031,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   }}
 </style>
 </head>
-<body data-view="hybrid">
+<body data-view="hybrid" data-chord-mode="name" class="hide-tabs">
 <div class="sheet">
   <header class="header">
     <div class="title-block">
@@ -1692,23 +2042,9 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       <span class="{capo_cls}">Capo {capo}</span>
       <span>{sig_str}</span>
       <span>{tempo_str}</span>
+      <button type="button" class="stand-exit-btn" title="Exit Stand Mode (F or Esc)" onclick="toggleStandMode()">✕ Exit Stand Mode</button>
     </div>
   </header>
-
-  <div class="controls">
-    <div class="mode-tabs" role="tablist">
-      <button type="button" class="mode-tab active" data-mode="hybrid" onclick="setView('hybrid')">D · Ribbon Skeleton + Z-Deck</button>
-      <button type="button" class="mode-tab" data-mode="ribbons" onclick="setView('ribbons')">A · Flowing Ribbons</button>
-      <button type="button" class="mode-tab" data-mode="deck" onclick="setView('deck')">B · Layered Z-Deck</button>
-      <button type="button" class="mode-tab" data-mode="skeleton" onclick="setView('skeleton')">C · Skeleton + Stanzas</button>
-    </div>
-    <div class="util-btns">
-      <button type="button" class="util-btn" id="btn-chords" onclick="toggleChords()">Chord Chart</button>
-      {tab_btn}
-      <button type="button" class="util-btn" id="btn-stand" title="Distraction-free play-along mode (F)" onclick="toggleStandMode()">Stand Mode</button>
-      <button type="button" class="util-btn" onclick="window.print()">Print / PDF</button>
-    </div>
-  </div>
 "#,
         back_html = match &opts.back_href {
             Some(href) if !href.is_empty() => format!(
@@ -1733,25 +2069,16 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
             format!(r#"<div class="source">{}</div>"#, source_esc)
         },
         capo_cls = if capo > 0 { "meta-capo-on" } else { "" },
-        tab_btn = if has_any_tab {
-            r#"<button type="button" class="util-btn active" id="btn-tabs" onclick="toggleTabs()">TAB Segments</button>"#
-        } else {
-            ""
-        },
     );
 
-    // Top Quiet Monochrome Form Roadmap
+    // Top Quiet Monochrome Form Roadmap (unified #1, #2, #3... numbering everywhere)
     html.push_str(r#"  <nav class="form-strip" aria-label="Song Form"><span class="form-kicker">Form</span>"#);
     for (idx, step) in form_steps.iter().enumerate() {
         if idx > 0 {
             html.push_str(r#"<span class="form-sep">→</span>"#);
         }
         let short_name = friendly_kind_name(&step.section_id, &step.section_kind);
-        let num_html = if step.total_rounds > 1 {
-            format!(r#"<span class="p-num">{}</span>"#, step.round)
-        } else {
-            String::new()
-        };
+        let num_html = format!(r#"<span class="p-num">#{}</span>"#, step.ordinal + 1);
         let _ = write!(
             html,
             r#"<button type="button" class="form-pill" data-step="{idx}" data-section="{sec}" data-round="{r}" onclick="selectStep({idx})">{name}{num_html}</button>"#,
@@ -1788,7 +2115,8 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
         r#"  <div class="view-panel view-hybrid">
     <div class="hybrid-layout">
       <aside class="hybrid-rail" aria-label="Harmonic Ribbon Overview">
-        <div class="hybrid-rail-head"><span>Harmonic Overview</span><span>Click pass to flip</span></div>
+        <div class="hybrid-rail-sticky">
+        <div class="hybrid-rail-head"><span>Harmonic Overview</span><span>Click # to flip</span></div>
 "#,
     );
     for sec_id in &unique_section_ids {
@@ -1796,13 +2124,33 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
             render_hybrid_skeleton_card(&mut html, sec_id, rounds_list, &form_steps);
         }
     }
-    html.push_str(
-        r#"      </aside>
-      <main class="hybrid-stage" aria-label="Layered Z-Deck">
-        <div class="deck-toolbar">
-          <span>Beat-aligned Z-Deck — click peeking cards, Pass buttons, overview variations, Next cues, or ←/→.</span>
-          <button type="button" class="util-btn btn-fanout" onclick="toggleFanout()">3D Fan-Out</button>
+    let tab_btn = if has_any_tab {
+        r#"<button type="button" class="util-btn" id="btn-tabs" onclick="toggleTabs()">TAB Segments</button>"#
+    } else {
+        ""
+    };
+    let _ = write!(
+        html,
+        r#"        <div class="rail-controls" aria-label="Display Settings">
+          <div class="rail-controls-head">Display &amp; View</div>
+          <div class="mode-tabs" role="group" aria-label="Chord display">
+            <button type="button" class="mode-tab active" data-cmode="name" onclick="setChordMode('name')">Chords</button>
+            <button type="button" class="mode-tab" data-cmode="roman" onclick="setChordMode('roman')">Roman</button>
+            <button type="button" class="mode-tab" data-cmode="off" onclick="setChordMode('off')">Colors</button>
+          </div>
+          <div class="util-btns">
+            <button type="button" class="util-btn" id="btn-beat-slashes" onclick="toggleBeatSlashes()">Beat Slashes</button>
+            <button type="button" class="util-btn" id="btn-chords" onclick="toggleChords()">Chord Chart</button>
+            {tab_btn}
+            <button type="button" class="util-btn" id="btn-unroll" title="Unroll all sections top-to-bottom in Form playback order" onclick="toggleUnroll()">Unroll Form</button>
+            <button type="button" class="util-btn" id="btn-stand" title="Distraction-free play-along mode (F)" onclick="toggleStandMode()">Stand Mode</button>
+            <button type="button" class="util-btn" onclick="window.print()">Print / PDF</button>
+          </div>
         </div>
+        </div>
+      </aside>
+      <main class="hybrid-stage" aria-label="Layered Z-Deck">
+        <div class="deck-grouped">
 "#,
     );
     for sec_id in &unique_section_ids {
@@ -1810,7 +2158,11 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
             render_deck_section(&mut html, sec_id, rounds_list, &form_steps, meta, cols, true);
         }
     }
-    html.push_str("      </main>\n    </div>\n  </div>\n");
+    html.push_str("        </div>\n        <div class=\"deck-unrolled\">\n");
+    for (step, bars) in &unrolled_groups {
+        render_unrolled_step(&mut html, step, bars, &form_steps, meta, cols);
+    }
+    html.push_str("        </div>\n      </main>\n    </div>\n  </div>\n");
 
     // =========================================================================
     // VIEW A: FLOWING HARMONIC RIBBONS (Clean 2D / Print-Friendly)
@@ -1896,7 +2248,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     html.push_str(r#"  <div class="view-panel view-deck">
     <div class="deck-toolbar">
       <span>Repeated sections stack along the Z-axis — click peeking edges, layer pills, or ←/→ in Form to flip passes.</span>
-      <button type="button" class="util-btn btn-fanout" onclick="toggleFanout()">3D Fan-Out</button>
+      <button type="button" class="util-btn" id="btn-unroll" title="Unroll all sections top-to-bottom in Form playback order" onclick="toggleUnroll()">Unroll Form</button>
     </div>
 "#);
     for sec_id in &unique_section_ids {
@@ -2093,7 +2445,6 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     <span>Fun Notation Songbook Prototype</span>
   </footer>
 </div>
-<button type="button" class="stand-exit-btn" onclick="toggleStandMode()">Exit Stand Mode (Esc)</button>
 <script>
   let activeStep = -1;
 
@@ -2109,14 +2460,69 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     document.getElementById('btn-chords')?.classList.toggle('active');
   }
 
-  function toggleTabs() {
-    document.body.classList.toggle('hide-tabs');
-    document.getElementById('btn-tabs')?.classList.toggle('active');
+  function setChordMode(mode) {
+    document.body.dataset.chordMode = mode;
+    document.querySelectorAll('[data-cmode]').forEach(b => {
+      b.classList.toggle('active', b.dataset.cmode === mode);
+    });
   }
 
-  function toggleFanout() {
-    document.body.classList.toggle('deck-fanout');
-    document.querySelectorAll('.btn-fanout').forEach(b => b.classList.toggle('active'));
+  function toggleBeatSlashes() {
+    document.body.classList.toggle('show-beat-slashes');
+    document.getElementById('btn-beat-slashes')?.classList.toggle('active');
+  }
+
+  function activeDeckContainer() {
+    return document.body.classList.contains('unroll-form')
+      ? '.hybrid-stage .deck-unrolled'
+      : '.hybrid-stage .deck-grouped';
+  }
+
+  function syncGlobalTabBtn() {
+    const secs = Array.from(document.querySelectorAll(`${activeDeckContainer()} .deck-section[data-sec-tab]`));
+    const btn = document.getElementById('btn-tabs');
+    if (!btn || !secs.length) return;
+    const onCount = secs.filter(s => s.dataset.secTab === 'on').length;
+    btn.classList.toggle('active', onCount === secs.length);
+    btn.classList.toggle('partial', onCount > 0 && onCount < secs.length);
+    document.body.classList.toggle('hide-tabs', onCount === 0);
+  }
+
+  function toggleTabs() {
+    const activeSecs = Array.from(document.querySelectorAll(`${activeDeckContainer()} .deck-section[data-sec-tab]`));
+    if (!activeSecs.length) return;
+    const allOn = activeSecs.every(s => s.dataset.secTab === 'on');
+    const nextState = allOn ? 'off' : 'on';
+    document.querySelectorAll('.hybrid-stage .deck-section[data-sec-tab]').forEach(s => {
+      s.dataset.secTab = nextState;
+      s.querySelector('.deck-tab-btn')?.classList.toggle('active', nextState === 'on');
+    });
+    syncGlobalTabBtn();
+  }
+
+  function toggleSectionTab(secId) {
+    const grpSecs = Array.from(document.querySelectorAll(`.hybrid-stage .deck-grouped .deck-section[data-deck-section="${CSS.escape(secId)}"][data-sec-tab]`));
+    const nextState = (grpSecs[0]?.dataset.secTab === 'on') ? 'off' : 'on';
+    document.querySelectorAll(`.hybrid-stage .deck-section[data-deck-section="${CSS.escape(secId)}"][data-sec-tab]`).forEach(sec => {
+      sec.dataset.secTab = nextState;
+      sec.querySelector('.deck-tab-btn')?.classList.toggle('active', nextState === 'on');
+    });
+    syncGlobalTabBtn();
+  }
+
+  function toggleUnrollTab(ord) {
+    const sec = document.querySelector(`.hybrid-stage .deck-unrolled .deck-section[data-unroll-step="${ord}"][data-sec-tab]`);
+    if (!sec) return;
+    const nextState = sec.dataset.secTab === 'on' ? 'off' : 'on';
+    sec.dataset.secTab = nextState;
+    sec.querySelector('.deck-tab-btn')?.classList.toggle('active', nextState === 'on');
+    syncGlobalTabBtn();
+  }
+
+  function toggleUnroll() {
+    document.body.classList.toggle('unroll-form');
+    document.getElementById('btn-unroll')?.classList.toggle('active');
+    syncGlobalTabBtn();
   }
 
   function toggleStandMode() {
@@ -2126,6 +2532,9 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
 
   function syncRailVariations(secId, layer) {
     document.querySelectorAll(`.hskel-card[data-hskel-section="${CSS.escape(secId)}"]`).forEach(card => {
+      card.querySelectorAll('.hskel-pill[data-round]').forEach(btn => {
+        btn.classList.toggle('active', parseInt(btn.dataset.round, 10) === layer);
+      });
       card.querySelectorAll('.rib-var-line[data-rounds]').forEach(line => {
         const rs = line.dataset.rounds.split(',').map(x => parseInt(x, 10));
         const match = rs.includes(layer);
@@ -2143,10 +2552,12 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     document.querySelectorAll(`.deck-section[data-deck-section="${CSS.escape(secId)}"]`).forEach(sec => {
       sec.dataset.activeLayer = String(layer);
       sec.querySelectorAll('.deck-layer-btn').forEach(b => {
-        b.classList.toggle('active', parseInt(b.dataset.layer, 10) === layer);
+        const rs = (b.dataset.rounds || b.dataset.layer || '').split(',').map(x => parseInt(x, 10));
+        b.classList.toggle('active', rs.includes(layer));
       });
       sec.querySelectorAll('.deck-layer-pane').forEach(p => {
-        p.classList.toggle('active', parseInt(p.dataset.layer, 10) === layer);
+        const rs = (p.dataset.rounds || p.dataset.layer || '').split(',').map(x => parseInt(x, 10));
+        p.classList.toggle('active', rs.includes(layer));
       });
     });
     syncRailVariations(secId, layer);
@@ -2155,9 +2566,12 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   function cycleDeck(secId) {
     const sec = document.querySelector(`.deck-section[data-deck-section="${CSS.escape(secId)}"]`);
     if (!sec) return;
-    const total = parseInt(sec.dataset.totalLayers || '1', 10);
-    const cur = parseInt(sec.dataset.activeLayer || '1', 10);
-    setDeckLayer(secId, (cur % total) + 1);
+    const panes = Array.from(sec.querySelectorAll('.deck-layer-pane'));
+    if (panes.length <= 1) return;
+    const curIdx = panes.findIndex(p => p.classList.contains('active'));
+    const nextPane = panes[(curIdx + 1) % panes.length];
+    const nextLayer = parseInt(nextPane.dataset.layer || '1', 10);
+    setDeckLayer(secId, nextLayer);
   }
 
   function hlSkel(secId) {
@@ -2169,18 +2583,23 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
 
   function jumpHybrid(secId, layer, ev) {
     if (ev) ev.stopPropagation();
+    if (document.body.classList.contains('unroll-form')) {
+      const pills = Array.from(document.querySelectorAll('.form-pill'));
+      const matchIdx = pills.findIndex(p => p.dataset.section === secId && (!layer || parseInt(p.dataset.round, 10) === layer));
+      if (matchIdx !== -1) { selectStep(matchIdx); return; }
+    }
     if (layer && layer > 0) setDeckLayer(secId, layer);
     hlSkel(secId);
-    document.querySelectorAll('.hybrid-stage .deck-section').forEach(s => {
+    document.querySelectorAll('.hybrid-stage .deck-grouped .deck-section').forEach(s => {
       s.classList.toggle('focused', s.dataset.deckSection === secId);
     });
-    const target = document.querySelector(`.hybrid-stage .deck-section[data-deck-section="${CSS.escape(secId)}"]`);
+    const target = document.querySelector(`.hybrid-stage .deck-grouped .deck-section[data-deck-section="${CSS.escape(secId)}"]`);
     target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   function clearStep() {
     activeStep = -1;
-    document.querySelectorAll('.form-pill').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.form-pill, .deck-step-pill, .hskel-pill[data-step]').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.rib-section, .deck-section, .stanza').forEach(el => el.classList.remove('focused'));
     document.querySelectorAll('.lyric-band').forEach(el => el.classList.remove('dimmed'));
     hlSkel('');
@@ -2192,6 +2611,9 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     if (activeStep === idx) { clearStep(); return; }
     activeStep = idx;
     pills.forEach((p, i) => p.classList.toggle('active', i === idx));
+    document.querySelectorAll('.deck-step-pill[data-step], .hskel-pill[data-step]').forEach(b => {
+      b.classList.toggle('active', parseInt(b.dataset.step, 10) === idx);
+    });
     const pill = pills[idx];
     const secId = pill.dataset.section;
     const round = parseInt(pill.dataset.round, 10);
@@ -2210,10 +2632,12 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       });
     });
 
-    // Sync View B & D (Z-Deck): flip deck to that pass!
-    document.querySelectorAll('.deck-section').forEach(s => {
-      const match = s.dataset.deckSection === secId;
-      s.classList.toggle('focused', match);
+    // Sync Z-Deck (both grouped and unrolled Form-order cards!)
+    document.querySelectorAll('.hybrid-stage .deck-grouped .deck-section').forEach(s => {
+      s.classList.toggle('focused', s.dataset.deckSection === secId);
+    });
+    document.querySelectorAll('.hybrid-stage .deck-unrolled .deck-section').forEach(s => {
+      s.classList.toggle('focused', parseInt(s.dataset.unrollStep, 10) === idx);
     });
     setDeckLayer(secId, round);
 
@@ -2223,13 +2647,10 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     });
     hlSkel(secId);
 
-    // Scroll active target into view in whichever view is visible
-    const view = document.body.dataset.view;
-    let target = null;
-    if (view === 'hybrid') target = document.querySelector(`.hybrid-stage .deck-section[data-deck-section="${CSS.escape(secId)}"]`);
-    else if (view === 'ribbons') target = document.querySelector(`.rib-section[data-rib-section="${CSS.escape(secId)}"]`);
-    else if (view === 'deck') target = document.querySelector(`.view-deck .deck-section[data-deck-section="${CSS.escape(secId)}"]`);
-    else if (view === 'skeleton') target = document.querySelector(`.stanza[data-stanza-step="${idx}"]`);
+    // Scroll active target into view in whichever mode is visible
+    const target = document.body.classList.contains('unroll-form')
+      ? document.querySelector(`.hybrid-stage .deck-unrolled .deck-section[data-unroll-step="${idx}"]`)
+      : document.querySelector(`.hybrid-stage .deck-grouped .deck-section[data-deck-section="${CSS.escape(secId)}"]`);
     target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
@@ -2416,6 +2837,211 @@ fn render_ribbon_phrase(
     html.push_str("      </div>\n");
 }
 
+fn round_to_step_num(form_steps: &[FormStep], sec_id: &str, round: usize) -> usize {
+    form_steps
+        .iter()
+        .find(|st| st.section_id == sec_id && st.round == round)
+        .map(|st| st.ordinal + 1)
+        .unwrap_or(round)
+}
+
+fn format_step_list(form_steps: &[FormStep], sec_id: &str, rounds: &[usize]) -> String {
+    rounds
+        .iter()
+        .map(|r| format!("#{}", round_to_step_num(form_steps, sec_id, *r)))
+        .collect::<Vec<_>>()
+        .join("·")
+}
+
+fn pass_visual_signature(bars: &[Arc<model::TabBar>]) -> Vec<(Vec<ChordSlotData>, Vec<LyricTokenData>, usize)> {
+    bars.iter()
+        .filter(|b| !b.lanes.is_empty())
+        .map(|bar| {
+            let ch = extract_chords(bar);
+            let lyr = extract_lyrics(bar);
+            let pick_count = bar
+                .get_lane_of_kind(model::LaneKind::Strings, None)
+                .map(|l| l.entries.len())
+                .unwrap_or(0);
+            (ch, lyr, pick_count)
+        })
+        .collect()
+}
+
+/// Render the 4-bar phrases (TAB → Chords → Colored Lyric Bar) inside any Z-Deck or Unrolled card.
+fn render_deck_phrases(
+    html: &mut String,
+    active_bars: &[&Arc<model::TabBar>],
+    meta: &TabMeta,
+    cols: usize,
+) {
+    for (pidx, chunk) in active_bars.chunks(cols).enumerate() {
+        let chunk_has_lyrics = chunk
+            .iter()
+            .any(|b| extract_lyrics(b).iter().any(|t| t.text.is_some()));
+        let lyr_cls = if chunk_has_lyrics { " has-lyrics" } else { "" };
+        let parity_cls = if pidx % 2 == 1 { " phrase-even" } else { " phrase-odd" };
+
+        let _ = write!(html, r#"<div class="deck-phrase{parity_cls}">"#);
+
+        // 1. Optional TAB strip at the very top of the phrase (above chord labels & lyric bar)
+        let chunk_has_tab = chunk
+            .iter()
+            .any(|b| b.get_lane_of_kind(model::LaneKind::Strings, None).is_some());
+        if chunk_has_tab {
+            html.push_str(r#"<div class="deck-phrase-grid tab-strip">"#);
+            for bar in chunk {
+                if let Some(lane) = bar.get_lane_of_kind(model::LaneKind::Strings, None) {
+                    let _ = write!(
+                        html,
+                        r#"<div class="tab-cell">{}</div>"#,
+                        render_tab_svg(bar, &lane, meta)
+                    );
+                } else {
+                    html.push_str(r#"<div class="tab-cell"></div>"#);
+                }
+            }
+            html.push_str("</div>");
+        }
+
+        // 2. Chord / Roman labels directly ABOVE the colored lyric bar
+        let _ = write!(
+            html,
+            r#"<div class="deck-phrase-grid deck-phrase-chords{lyr_cls}">"#
+        );
+        for bar in chunk {
+            let ch = extract_chords(bar);
+            html.push_str(r#"<div class="deck-bar-chords-above">"#);
+            for slot in &ch {
+                let dur = (slot.dur_key as f32) / 1000.0;
+                let ink = syllable_ink(slot.syllable);
+                let name_html = if slot.label.is_empty() {
+                    slot.degree_html.clone()
+                } else {
+                    escape_html(&slot.label)
+                };
+                let deg_html = if slot.degree_html.is_empty() {
+                    name_html.clone()
+                } else {
+                    slot.degree_html.clone()
+                };
+                let _ = write!(
+                    html,
+                    r#"<div class="deck-ch-seg" style="flex:{dur:.4} 1 0;color:{ink}"><span class="rib-name">{name_html}</span><span class="rib-roman">{deg_html}</span></div>"#
+                );
+            }
+            html.push_str("</div>");
+        }
+        html.push_str("</div>");
+
+        // 3. Consistent colored bar (harmony backdrop + beat grid + beat-positioned lyrics)
+        html.push_str(r#"<div class="deck-phrase-grid deck-bars-row">"#);
+        for bar in chunk {
+            let ch = extract_chords(bar);
+            let lyr = extract_lyrics(bar);
+            let has_lyrics = lyr.iter().any(|t| t.text.is_some());
+            html.push_str(r#"<div class="deck-bar">"#);
+
+            html.push_str(r#"<div class="deck-bar-bg">"#);
+            for slot in &ch {
+                let dur = (slot.dur_key as f32) / 1000.0;
+                let accent = syllable_bg(slot.syllable);
+                let tint = syllable_tint(slot.syllable);
+                let _ = write!(
+                    html,
+                    r#"<div class="deck-bg-seg" style="flex:{dur:.4} 1 0;background:{tint};border-top-color:{accent}"></div>"#
+                );
+            }
+            html.push_str("</div>");
+            html.push_str(&render_beat_grid(meta.signature.bar_beats as usize));
+
+            if has_lyrics {
+                let _ = write!(
+                    html,
+                    r#"<div class="deck-bar-lyrics">{}</div>"#,
+                    render_lyric_beat_positioned(bar)
+                );
+            }
+            html.push_str("</div>");
+        }
+        html.push_str("</div>");
+        html.push_str("</div>");
+    }
+}
+
+/// Render a single Form step as a flat card in exact top-to-bottom Form playback order (`Unroll Form` mode).
+fn render_unrolled_step(
+    html: &mut String,
+    step: &FormStep,
+    bars: &[Arc<model::TabBar>],
+    form_steps: &[FormStep],
+    meta: &TabMeta,
+    cols: usize,
+) {
+    let active_bars: Vec<&Arc<model::TabBar>> =
+        bars.iter().filter(|b| !b.lanes.is_empty()).collect();
+    if active_bars.is_empty() {
+        return;
+    }
+    let sec_title = friendly_section_name(&step.section_id, &step.section_kind);
+    let sec_esc = escape_html(&step.section_id);
+    let ord = step.ordinal;
+    let step_num = ord + 1;
+    let total_steps = form_steps.len();
+
+    let sec_has_tab = active_bars
+        .iter()
+        .any(|b| b.get_lane_of_kind(model::LaneKind::Strings, None).is_some());
+    let sec_tab_attr = if sec_has_tab {
+        r#" data-sec-tab="off""#
+    } else {
+        ""
+    };
+
+    let _ = write!(
+        html,
+        r#"        <section class="deck-section" data-deck-section="{sec_esc}" data-unroll-step="{ord}" data-round="{r}"{sec_tab_attr} onmouseenter="hlSkel('{sec_esc}')" onmouseleave="hlSkel('')">
+          <div class="deck-header">
+            <div class="deck-title-group"><h2>{title}</h2></div>
+            <div class="deck-tabs">"#,
+        r = step.round,
+        title = escape_html(&sec_title),
+    );
+    if sec_has_tab {
+        let _ = write!(
+            html,
+            r#"<button type="button" class="deck-tab-btn" title="Toggle TAB for #{step_num}" onclick="toggleUnrollTab({ord})">TAB</button>"#
+        );
+    }
+    let _ = write!(
+        html,
+        r#"<button type="button" class="deck-step-pill" data-step="{ord}" onclick="selectStep({ord})">#{step_num}</button></div>
+          </div>
+          <div class="deck-stage"><div class="deck-card">"#
+    );
+
+    render_deck_phrases(html, &active_bars, meta, cols);
+
+    html.push_str(r#"<div class="deck-flow-footer">"#);
+    let _ = write!(
+        html,
+        r#"<span class="deck-step-meta">#{step_num} / {total_steps}</span><span>"#
+    );
+    if let Some(next_step) = form_steps.get(ord + 1) {
+        let next_name = friendly_kind_name(&next_step.section_id, &next_step.section_kind);
+        let next_label = format!("#{} {}", next_step.ordinal + 1, next_name);
+        let _ = write!(
+            html,
+            r#"<button type="button" class="deck-next-btn" onclick="selectStep({})">Next → {}</button>"#,
+            next_step.ordinal,
+            escape_html(&next_label)
+        );
+    } else {
+        html.push_str(r#"<span class="deck-end-badge">Fin · End of song</span>"#);
+    }
+    html.push_str("</span></div></div></div>\n        </section>\n");
+}
+
 /// Shared Z-Deck section renderer (used by View B and View D right stage).
 fn render_deck_section(
     html: &mut String,
@@ -2426,10 +3052,23 @@ fn render_deck_section(
     cols: usize,
     sync_hover_rail: bool,
 ) {
-    let total_rounds = rounds_list.len();
     let first_bar_ref = &rounds_list[0].1[0];
     let sec_title = friendly_section_name(sec_id, &first_bar_ref.section.kind);
     let sec_esc = escape_html(sec_id);
+
+    // Deduplicate passes that are 100% identical (same chords, lyrics, and TAB) so we never stack redundant layers!
+    let mut unique_layers: Vec<(Vec<usize>, &Vec<Arc<model::TabBar>>)> = Vec::new();
+    let mut layer_sigs: Vec<Vec<(Vec<ChordSlotData>, Vec<LyricTokenData>, usize)>> = Vec::new();
+    for (r, bars) in rounds_list {
+        let sig = pass_visual_signature(bars);
+        if let Some(idx) = layer_sigs.iter().position(|s| *s == sig) {
+            unique_layers[idx].0.push(*r);
+        } else {
+            layer_sigs.push(sig);
+            unique_layers.push((vec![*r], bars));
+        }
+    }
+    let num_layers = unique_layers.len();
 
     let hover_attrs = if sync_hover_rail {
         format!(r#" onmouseenter="hlSkel('{sec_esc}')" onmouseleave="hlSkel('')""#)
@@ -2437,41 +3076,64 @@ fn render_deck_section(
         String::new()
     };
 
+    let sec_has_tab = rounds_list.iter().any(|(_, bars)| {
+        bars.iter()
+            .any(|b| b.get_lane_of_kind(model::LaneKind::Strings, None).is_some())
+    });
+    let sec_tab_attr = if sec_has_tab {
+        r#" data-sec-tab="off""#
+    } else {
+        ""
+    };
+
     let _ = write!(
         html,
-        r#"        <section class="deck-section" data-deck-section="{sec_esc}" data-total-layers="{total_rounds}" data-active-layer="1"{hover_attrs}>
+        r#"        <section class="deck-section" data-deck-section="{sec_esc}" data-total-layers="{num_layers}" data-active-layer="1"{sec_tab_attr}{hover_attrs}>
           <div class="deck-header">
-            <div class="deck-title-group"><h2>{title}</h2>{meta}</div>"#,
+            <div class="deck-title-group"><h2>{title}</h2></div>"#,
         title = escape_html(&sec_title),
-        meta = if total_rounds > 1 {
-            format!(r#"<span class="sec-meta">{} layers</span>"#, total_rounds)
-        } else {
-            String::new()
-        }
     );
 
-    if total_rounds > 1 {
-        html.push_str(r#"<div class="deck-tabs">"#);
-        for r in 1..=total_rounds {
-            let act = if r == 1 { " active" } else { "" };
+    html.push_str(r#"<div class="deck-tabs">"#);
+    if sec_has_tab {
+        let _ = write!(
+            html,
+            r#"<button type="button" class="deck-tab-btn" title="Toggle TAB for this section" onclick="toggleSectionTab('{sec_esc}')">TAB</button>"#
+        );
+    }
+    if num_layers > 1 {
+        for (lidx, (rs, _)) in unique_layers.iter().enumerate() {
+            let act = if lidx == 0 { " active" } else { "" };
+            let first_r = rs[0];
+            let rcsv = rs.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(",");
+            let lbl = format_step_list(form_steps, sec_id, rs);
             let _ = write!(
                 html,
-                r#"<button type="button" class="deck-layer-btn{act}" data-layer="{r}" onclick="setDeckLayer('{sec_esc}', {r})">Pass {r}</button>"#
+                r#"<button type="button" class="deck-layer-btn{act}" data-layer="{first_r}" data-rounds="{rcsv}" onclick="setDeckLayer('{sec_esc}', {first_r})">{lbl}</button>"#
             );
         }
-        html.push_str("</div>");
+    } else {
+        for st in form_steps.iter().filter(|st| st.section_id == sec_id) {
+            let _ = write!(
+                html,
+                r#"<button type="button" class="deck-step-pill" data-step="{ord}" onclick="selectStep({ord})">#{num}</button>"#,
+                ord = st.ordinal,
+                num = st.ordinal + 1
+            );
+        }
     }
+    html.push_str("</div>");
     html.push_str("          </div>\n");
 
-    let multi_cls = if total_rounds > 1 { " multi-layer" } else { "" };
+    let multi_cls = if num_layers > 1 { " multi-layer" } else { "" };
     let _ = write!(html, r#"          <div class="deck-stage{multi_cls}">"#);
-    if total_rounds >= 3 {
+    if num_layers >= 3 {
         let _ = write!(
             html,
             r#"<div class="deck-peek depth-2" title="Flip to next pass" onclick="cycleDeck('{sec_esc}')"></div>"#
         );
     }
-    if total_rounds >= 2 {
+    if num_layers >= 2 {
         let _ = write!(
             html,
             r#"<div class="deck-peek depth-1" title="Flip to next pass" onclick="cycleDeck('{sec_esc}')"></div>"#
@@ -2479,91 +3141,61 @@ fn render_deck_section(
     }
 
     html.push_str(r#"<div class="deck-card">"#);
-    for (r, bars) in rounds_list {
-        let act = if *r == 1 { " active" } else { "" };
+    for (lidx, (rs, bars)) in unique_layers.iter().enumerate() {
+        let act = if lidx == 0 { " active" } else { "" };
+        let first_r = rs[0];
+        let rcsv = rs.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(",");
         let active_bars: Vec<&Arc<model::TabBar>> =
             bars.iter().filter(|b| !b.lanes.is_empty()).collect();
-        let _ = write!(html, r#"<div class="deck-layer-pane{act}" data-layer="{r}">"#);
-        if total_rounds > 1 {
-            let _ = write!(html, r#"<div class="fanout-badge">Pass {r} of {total_rounds}</div>"#);
+        let _ = write!(
+            html,
+            r#"<div class="deck-layer-pane{act}" data-layer="{first_r}" data-rounds="{rcsv}">"#
+        );
+        if num_layers > 1 {
+            let step_txt = format_step_list(form_steps, sec_id, rs);
+            let _ = write!(html, r#"<div class="fanout-badge">{step_txt}</div>"#);
         }
-        for chunk in active_bars.chunks(cols) {
-            html.push_str(r#"<div class="deck-phrase"><div class="deck-phrase-grid phrase-ribbon">"#);
-            for bar in chunk {
-                let ch = extract_chords(bar);
-                let _ = write!(
-                    html,
-                    r#"<div class="rib-bar"><div class="rib-row">{}</div></div>"#,
-                    render_ribbon_segments(&ch, false)
-                );
-            }
-            html.push_str("</div>");
-
-            let chunk_has_tab = chunk
-                .iter()
-                .any(|b| b.get_lane_of_kind(model::LaneKind::Strings, None).is_some());
-            if chunk_has_tab {
-                html.push_str(r#"<div class="deck-phrase-grid tab-strip">"#);
-                for bar in chunk {
-                    if let Some(lane) = bar.get_lane_of_kind(model::LaneKind::Strings, None) {
-                        let _ = write!(
-                            html,
-                            r#"<div class="tab-cell">{}</div>"#,
-                            render_tab_svg(bar, &lane, meta)
-                        );
-                    } else {
-                        html.push_str(r#"<div class="tab-cell"></div>"#);
-                    }
-                }
-                html.push_str("</div>");
-            }
-
-            let chunk_has_lyrics = chunk
-                .iter()
-                .any(|b| extract_lyrics(b).iter().any(|t| t.text.is_some()));
-            if chunk_has_lyrics {
-                html.push_str(r#"<div class="deck-phrase-grid lyric-band">"#);
-                for bar in chunk {
-                    let lyr = extract_lyrics(bar);
-                    let _ = write!(
-                        html,
-                        r#"<div class="lyric-cell">{}</div>"#,
-                        render_lyric_flex(&lyr)
-                    );
-                }
-                html.push_str("</div>");
-            }
-            html.push_str("</div>");
-        }
-        // Inline "Next →" flow cue from Form roadmap so player knows what comes next without looking up
-        if let Some(step) = form_steps
+        render_deck_phrases(html, &active_bars, meta, cols);
+        // Inline "Next →" flow cues from Form roadmap (supports collapsed identical passes cleanly!)
+        let matching_steps: Vec<&FormStep> = form_steps
             .iter()
-            .find(|st| st.section_id == sec_id && st.round == *r)
-        {
-            let step_num = step.ordinal + 1;
+            .filter(|st| st.section_id == sec_id && rs.contains(&st.round))
+            .collect();
+        if !matching_steps.is_empty() {
             let total_steps = form_steps.len();
+            let step_nums = matching_steps
+                .iter()
+                .map(|st| format!("#{}", st.ordinal + 1))
+                .collect::<Vec<_>>()
+                .join(" & ");
             html.push_str(r#"<div class="deck-flow-footer">"#);
             let _ = write!(
                 html,
-                r#"<span class="deck-step-meta">Step {step_num} of {total_steps}</span>"#
+                r#"<span class="deck-step-meta">{step_nums} / {total_steps}</span><span style="display:inline-flex;gap:6px;align-items:center">"#
             );
-            if let Some(next_step) = form_steps.get(step.ordinal + 1) {
-                let next_name = friendly_kind_name(&next_step.section_id, &next_step.section_kind);
-                let next_label = if next_step.total_rounds > 1 {
-                    format!("{} {}", next_name, next_step.round)
+            for st in &matching_steps {
+                let prefix = if matching_steps.len() > 1 {
+                    format!("#{}: ", st.ordinal + 1)
                 } else {
-                    next_name.to_string()
+                    String::new()
                 };
-                let _ = write!(
-                    html,
-                    r#"<button type="button" class="deck-next-btn" onclick="selectStep({})">Next → {}</button>"#,
-                    next_step.ordinal,
-                    escape_html(&next_label)
-                );
-            } else {
-                html.push_str(r#"<span class="deck-end-badge">Fin · End of song</span>"#);
+                if let Some(next_step) = form_steps.get(st.ordinal + 1) {
+                    let next_name = friendly_kind_name(&next_step.section_id, &next_step.section_kind);
+                    let next_label = format!("#{} {}", next_step.ordinal + 1, next_name);
+                    let _ = write!(
+                        html,
+                        r#"<button type="button" class="deck-next-btn" onclick="selectStep({})">{prefix}Next → {}</button>"#,
+                        next_step.ordinal,
+                        escape_html(&next_label)
+                    );
+                } else {
+                    let _ = write!(
+                        html,
+                        r#"<span class="deck-end-badge">{prefix}Fin · End of song</span>"#
+                    );
+                }
             }
-            html.push_str("</div>");
+            html.push_str("</span></div>");
         }
         html.push_str("</div>");
     }
@@ -2605,34 +3237,47 @@ fn render_hybrid_skeleton_card(
         }
     }
 
-    let order_str = form_steps
-        .iter()
-        .filter(|st| st.section_id == sec_id)
-        .map(|st| format!("#{}", st.ordinal + 1))
-        .collect::<Vec<_>>()
-        .join("·");
-    let order_html = if !order_str.is_empty() {
-        format!(r#"<span class="hskel-order">{}</span>"#, order_str)
-    } else {
-        String::new()
-    };
+    // Check if passes visually differ (so multi-layer cards highlight the active # pill!)
+    let mut layer_sigs: Vec<Vec<(Vec<ChordSlotData>, Vec<LyricTokenData>, usize)>> = Vec::new();
+    for (_, bars) in rounds_list {
+        let sig = pass_visual_signature(bars);
+        if !layer_sigs.contains(&sig) {
+            layer_sigs.push(sig);
+        }
+    }
+    let is_multi_layer = layer_sigs.len() > 1;
+
+    let mut pills_html = String::from(r#"<span class="hskel-pills">"#);
+    for (idx, st) in form_steps.iter().filter(|st| st.section_id == sec_id).enumerate() {
+        let step_num = st.ordinal + 1;
+        if is_multi_layer {
+            let act = if idx == 0 { " active" } else { "" };
+            let _ = write!(
+                pills_html,
+                r#"<button type="button" class="hskel-pill{act}" data-round="{r}" onclick="jumpHybrid('{sec_esc}', {r}, event)">#{step_num}</button>"#,
+                r = st.round
+            );
+        } else {
+            let _ = write!(
+                pills_html,
+                r#"<button type="button" class="hskel-pill" data-step="{ord}" onclick="event.stopPropagation(); selectStep({ord})">#{step_num}</button>"#,
+                ord = st.ordinal
+            );
+        }
+    }
+    pills_html.push_str("</span>");
 
     let _ = write!(
         html,
         r#"        <div class="hskel-card" data-hskel-section="{sec_esc}" onclick="jumpHybrid('{sec_esc}', 0)">
-          <div class="hskel-card-head"><span><span class="skel-tag">{title}</span>{order_html}</span><span class="skel-bars-meta">{meta}</span></div>
+          <div class="hskel-card-head"><span class="skel-tag">{title}</span>{pills_html}</div>
 "#,
         title = escape_html(&sec_title),
-        meta = if total_rounds > 1 {
-            format!("×{}", total_rounds)
-        } else {
-            format!("{}b", shared_indices.len())
-        }
     );
 
     let all_rounds: Vec<usize> = (1..=total_rounds).collect();
     for chunk in shared_indices.chunks(4) {
-        render_hskel_ribbon_row(html, &sec_esc, rounds_list, chunk, &all_rounds);
+        render_hskel_ribbon_row(html, sec_id, &sec_esc, form_steps, rounds_list, chunk, &all_rounds);
     }
 
     for (active_rs, bar_idxs) in &volta_groups {
@@ -2642,18 +3287,14 @@ fn render_hybrid_skeleton_card(
             .map(|r| r.to_string())
             .collect::<Vec<_>>()
             .join(",");
-        let label = active_rs
-            .iter()
-            .map(|r| format!("Ending {}", r))
-            .collect::<Vec<_>>()
-            .join(" / ");
+        let label = format!("{} only", format_step_list(form_steps, sec_id, active_rs));
         let _ = write!(
             html,
             r#"          <div class="hskel-volta" data-rounds="{rcsv}"><span class="hskel-volta-lbl" onclick="jumpHybrid('{sec_esc}', {first_r}, event)">{}</span>"#,
             escape_html(&label)
         );
         for chunk in bar_idxs.chunks(4) {
-            render_hskel_ribbon_row(html, &sec_esc, rounds_list, chunk, active_rs);
+            render_hskel_ribbon_row(html, sec_id, &sec_esc, form_steps, rounds_list, chunk, active_rs);
         }
         html.push_str("</div>\n");
     }
@@ -2663,7 +3304,9 @@ fn render_hybrid_skeleton_card(
 
 fn render_hskel_ribbon_row(
     html: &mut String,
+    sec_id: &str,
     sec_esc: &str,
+    form_steps: &[FormStep],
     rounds_list: &[(usize, Vec<Arc<model::TabBar>>)],
     bar_indices: &[usize],
     active_rounds: &[usize],
@@ -2696,11 +3339,7 @@ fn render_hskel_ribbon_row(
             html.push_str(r#"<div class="rib-var-stack">"#);
             for (rs, slots) in &chord_groups {
                 let target_r = rs[0];
-                let tag = rs
-                    .iter()
-                    .map(|r| r.to_string())
-                    .collect::<Vec<_>>()
-                    .join("·");
+                let tag = format_step_list(form_steps, sec_id, rs);
                 let rcsv = rs
                     .iter()
                     .map(|r| r.to_string())
@@ -2708,7 +3347,7 @@ fn render_hskel_ribbon_row(
                     .join(",");
                 let _ = write!(
                     html,
-                    r#"<div class="rib-var-line" data-rounds="{rcsv}" title="Switch to Pass {target_r}" onclick="jumpHybrid('{sec_esc}', {target_r}, event)"><span class="rib-var-tag">{tag}</span>{}</div>"#,
+                    r#"<div class="rib-var-line" data-rounds="{rcsv}" title="Switch to {tag}" onclick="jumpHybrid('{sec_esc}', {target_r}, event)"><span class="rib-var-tag">{tag}</span>{}</div>"#,
                     render_ribbon_segments(slots, true)
                 );
             }
