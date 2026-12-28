@@ -510,7 +510,8 @@ fn friendly_kind_name<'a>(id: &'a str, kind: &SectionKind) -> &'a str {
 
 fn friendly_section_name(id: &str, kind: &SectionKind) -> String {
     let base = friendly_kind_name(id, kind);
-    if id.eq_ignore_ascii_case(base) {
+    let norm = |s: &str| s.replace(['_', '-', ' '], "").to_lowercase();
+    if norm(id) == norm(base) {
         base.to_string()
     } else {
         format!("{} ({})", base, id)

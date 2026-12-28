@@ -19,6 +19,7 @@ pub struct SongMeta {
     pub source: String,
     pub language: Option<String>,
     pub category: String,
+    pub status: String,
     pub tags: Vec<String>,
 }
 
@@ -40,6 +41,7 @@ pub struct SongIndexEntry {
     pub source: String,
     pub language: String,
     pub category: String,
+    pub status: String,
     pub tags: Vec<String>,
     pub key: String,
     pub key_root: String,
@@ -132,6 +134,7 @@ pub fn infer_song_meta(path: &Path) -> SongMeta {
     let mut source = String::new();
     let mut language: Option<String> = None;
     let mut category = infer_category_from_path(path);
+    let mut status: Option<String> = None;
     let mut tags: Vec<String> = Vec::new();
     let mut explicit_title = false;
 
@@ -168,6 +171,11 @@ pub fn infer_song_meta(path: &Path) -> SongMeta {
                     if !c.is_empty() {
                         category = c;
                     }
+                } else if let Some(st) = rest.strip_prefix("Status:") {
+                    let s = st.trim().to_lowercase();
+                    if !s.is_empty() {
+                        status = Some(s);
+                    }
                 } else if !rest.starts_with("Tier ")
                     && !rest.to_lowercase().starts_with("photo book")
                     && !explicit_title
@@ -184,12 +192,21 @@ pub fn infer_song_meta(path: &Path) -> SongMeta {
         }
     }
 
+    let status = status.unwrap_or_else(|| {
+        if category == "drafts" {
+            "draft".to_string()
+        } else {
+            "verified".to_string()
+        }
+    });
+
     SongMeta {
         title,
         artist,
         source,
         language,
         category,
+        status,
         tags,
     }
 }
@@ -360,6 +377,7 @@ pub fn build_song_index_entry(
         source: meta_info.source.clone(),
         language,
         category: meta_info.category.clone(),
+        status: meta_info.status.clone(),
         tags,
         key: format!("{} {}", meta.key, meta.scale),
         key_root: format!("{}", meta.key),
@@ -439,6 +457,7 @@ pub fn render_catalog_json(entries: &[SongIndexEntry]) -> String {
     "source": {},
     "language": {},
     "category": {},
+    "status": {},
     "tags": [{}],
     "key": {},
     "key_root": {},
@@ -463,6 +482,7 @@ pub fn render_catalog_json(entries: &[SongIndexEntry]) -> String {
             json_escape(&e.source),
             json_escape(&e.language),
             json_escape(&e.category),
+            json_escape(&e.status),
             tags_json,
             json_escape(&e.key),
             json_escape(&e.key_root),
@@ -499,6 +519,7 @@ pub fn render_songbook_index_html(site_title: &str, entries: &[SongIndexEntry]) 
         .iter()
         .filter(|e| e.language == "Instrumental")
         .count();
+    let playtest_count = entries.iter().filter(|e| e.status == "playtest").count();
 
     format!(
         r##"<!DOCTYPE html>
@@ -767,6 +788,11 @@ pub fn render_songbook_index_html(site_title: &str, entries: &[SongIndexEntry]) 
     border: 1px dashed var(--hairline-strong);
     background: transparent;
   }}
+  .badge-playtest {{
+    background: #EFE5D8;
+    color: #5C3D1E;
+    border: 1px solid rgba(130, 88, 42, 0.35);
+  }}
 
   .meta-strip {{
     display: flex;
@@ -878,6 +904,7 @@ pub fn render_songbook_index_html(site_title: &str, entries: &[SongIndexEntry]) 
       <span class="stat-pill">{cn_count} CN</span>
       <span class="stat-pill">{en_count} EN</span>
       <span class="stat-pill">{inst_count} Inst</span>
+      {playtest_stat}
     </div>
   </header>
 
@@ -908,6 +935,7 @@ pub fn render_songbook_index_html(site_title: &str, entries: &[SongIndexEntry]) 
       </div>
     </div>
     <div class="filter-group">
+      <button type="button" class="toggle-btn" id="btn-playtest" onclick="toggleFlag('playtest')">Play-Test Queue ({playtest_count})</button>
       <button type="button" class="toggle-btn" id="btn-tab" onclick="toggleFlag('tab')">With TAB</button>
       <button type="button" class="toggle-btn" id="btn-capo0" onclick="toggleFlag('capo0')">Capo 0</button>
       <button type="button" class="toggle-btn" id="btn-list" onclick="toggleList()">Compact List</button>
@@ -939,6 +967,7 @@ const state = {{
   cat: 'all',
   tabOnly: false,
   capo0Only: false,
+  playtestOnly: false,
   listMode: false,
 }};
 
@@ -961,6 +990,7 @@ function matchesQuery(item, tokens) {{
     item.key + ' ' +
     'capo ' + item.capo + ' ' +
     item.category + ' ' +
+    item.status + ' ' +
     item.language + ' ' +
     item.source + ' ' +
     item.tags.join(' ') + ' ' +
@@ -989,6 +1019,9 @@ function toggleFlag(which) {{
   }} else if (which === 'capo0') {{
     state.capo0Only = !state.capo0Only;
     document.getElementById('btn-capo0').classList.toggle('active', state.capo0Only);
+  }} else if (which === 'playtest') {{
+    state.playtestOnly = !state.playtestOnly;
+    document.getElementById('btn-playtest').classList.toggle('active', state.playtestOnly);
   }}
   render();
 }}
@@ -1017,6 +1050,7 @@ function render() {{
     if (state.cat !== 'all' && item.category !== state.cat) return false;
     if (state.tabOnly && !item.has_tab) return false;
     if (state.capo0Only && item.capo !== 0) return false;
+    if (state.playtestOnly && item.status !== 'playtest') return false;
     return matchesQuery(item, tokens);
   }});
 
@@ -1056,6 +1090,9 @@ function render() {{
       item.category === 'drafts'
         ? `<span class="badge badge-draft">Draft</span>`
         : (item.category !== 'songs' ? `<span class="badge">${{esc(item.category)}}</span>` : ''),
+      item.status === 'playtest'
+        ? `<span class="badge badge-playtest">Play-Test</span>`
+        : '',
       item.has_tab ? `<span class="badge badge-tab">TAB</span>` : '',
     ].filter(Boolean).join('');
 
@@ -1116,7 +1153,12 @@ render();
 </script>
 </body>
 </html>
-"##
+"##,
+        playtest_stat = if playtest_count > 0 {
+            format!(r#"<span class="stat-pill">{} play-test</span>"#, playtest_count)
+        } else {
+            String::new()
+        }
     )
 }
 
