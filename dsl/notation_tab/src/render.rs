@@ -1058,7 +1058,9 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   .form-stepper {{
     margin-left: auto;
     display: inline-flex;
+    align-items: center;
     gap: 4px;
+    position: relative;
   }}
   .form-stepper button {{
     appearance: none;
@@ -1070,8 +1072,52 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     font-weight: 700;
     color: var(--muted);
     cursor: pointer;
+    transition: all 0.12s ease;
   }}
   .form-stepper button:hover {{ color: var(--ink); background: #FFFFFF; }}
+  .form-stepper button.active {{
+    background: #26201C;
+    color: #FCF9F4;
+    border-color: #26201C;
+  }}
+  .form-stepper-sep {{
+    width: 1px;
+    height: 14px;
+    background: var(--hairline-strong);
+    margin: 0 3px;
+  }}
+  #btn-display-pop {{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 6px;
+  }}
+  #btn-display-pop svg {{
+    width: 15px;
+    height: 15px;
+    display: block;
+  }}
+  /* Collapsible Display & View drawer bar (hidden by default, expands cleanly under Form!) */
+  .controls-drawer {{
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 8px 12px;
+    background: #FFFFFF;
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    margin-bottom: 12px;
+  }}
+  body.show-controls .controls-drawer {{
+    display: flex;
+  }}
+  .controls-drawer .util-btn.partial {{
+    border-color: #26201C;
+    color: var(--ink);
+    background: #EFE9DF;
+  }}
 
   /* Collapsible Chord Chart (HIDDEN BY DEFAULT!) */
   .palette {{
@@ -1313,6 +1359,18 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     text-transform: uppercase;
     letter-spacing: 0.09em;
     color: var(--muted);
+    cursor: pointer;
+  }}
+  .deck-title-num {{
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--quiet);
+    margin-left: 4px;
+    letter-spacing: 0.02em;
+  }}
+  .deck-section.focused .deck-title-group h2,
+  .deck-section.focused .deck-title-num {{
+    color: var(--ink);
   }}
   .deck-tabs {{
     display: inline-flex;
@@ -1379,6 +1437,9 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     color: #FCF9F4;
     border-style: solid;
     border-color: #26201C;
+  }}
+  body:not(.show-controls) .deck-tab-btn {{
+    display: none;
   }}
   .util-btn.partial {{
     border-color: #26201C;
@@ -1473,9 +1534,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     letter-spacing: 0.06em;
   }}
   body.deck-fanout .fanout-badge {{ display: block; }}
-  .deck-unrolled {{ display: none; }}
-  body.unroll-form .deck-grouped {{ display: none; }}
-  body.unroll-form .deck-unrolled {{ display: block; }}
+  .deck-unrolled {{ display: block; }}
   .deck-phrase {{
     padding: 10px 12px;
     background: #FFFFFF;
@@ -1498,7 +1557,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   .deck-phrase-chords {{
     margin-bottom: 2px;
   }}
-  body[data-chord-mode="off"] .deck-phrase-chords.has-lyrics {{
+  body[data-chord-mode="off"] .deck-phrase-chords {{
     display: none;
   }}
   .deck-bar-chords-above {{
@@ -1522,6 +1581,33 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     position: relative;
     height: 34px;
     border-right: 1px solid rgba(90, 72, 56, 0.18);
+  }}
+  .deck-bars-row.no-lyrics {{
+    border: none;
+    border-radius: 3px;
+  }}
+  .deck-bars-row.no-lyrics .deck-bar {{
+    height: 5px;
+    border-right: 1px solid rgba(255, 255, 255, 0.85);
+  }}
+  .deck-bars-row.no-lyrics .deck-bg-seg {{
+    border-top-width: 5px;
+    border-right-color: rgba(255, 255, 255, 0.65);
+  }}
+  .deck-bars-row.no-lyrics .deck-beat-mark {{
+    top: 0;
+    border-left-color: rgba(255, 255, 255, 0.55);
+  }}
+  body.show-beat-slashes .deck-bars-row.no-lyrics {{
+    border: 1px solid var(--hairline);
+    border-radius: 5px;
+  }}
+  body.show-beat-slashes .deck-bars-row.no-lyrics .deck-bar {{
+    height: 16px;
+    border-right: 1px solid rgba(90, 72, 56, 0.18);
+  }}
+  body.show-beat-slashes .deck-bars-row.no-lyrics .deck-bg-seg {{
+    border-top-width: 2.5px;
   }}
   .deck-bar:last-child {{ border-right: none; }}
   .deck-bar-bg {{
@@ -1593,7 +1679,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     position: absolute;
     top: 52%;
     transform: translateY(-50%);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
     color: #1D1713;
     white-space: nowrap;
@@ -1604,8 +1690,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     top: 64%;
   }}
   .deck-bar-lyrics .l-pos.l-fast {{
-    font-size: 10.5px;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
   }}
   .deck-flow-footer {{
     display: flex;
@@ -1787,7 +1872,13 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     display: grid;
     grid-template-columns: minmax(236px, 23.5%) 1fr;
     gap: 18px;
-    align-items: stretch;
+    align-items: start;
+  }}
+  body.hide-overview .hybrid-layout {{
+    grid-template-columns: 1fr;
+  }}
+  body.hide-overview .hybrid-rail {{
+    display: none;
   }}
   .hybrid-rail {{
     min-width: 0;
@@ -1798,20 +1889,9 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     display: flex;
     flex-direction: column;
     gap: 10px;
-    height: 100%;
     max-height: calc(100vh - 64px);
     overflow-y: auto;
     padding-right: 2px;
-  }}
-  .rail-controls {{
-    background: #FFFFFF;
-    border: 1px solid var(--hairline);
-    border-radius: 8px;
-    padding: 9px 10px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: auto;
   }}
   .rail-controls-head {{
     font-size: 10px;
@@ -1819,31 +1899,6 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--quiet);
-  }}
-  .rail-controls .mode-tabs {{
-    display: flex;
-    width: 100%;
-    padding: 2.5px;
-  }}
-  .rail-controls .mode-tab {{
-    flex: 1;
-    padding: 4px 4px;
-    font-size: 11px;
-    text-align: center;
-    white-space: nowrap;
-  }}
-  .rail-controls .util-btns {{
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
-  }}
-  .rail-controls .util-btn {{
-    padding: 4px 6px;
-    font-size: 11px;
-    text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }}
   .hybrid-rail-head {{
     display: flex;
@@ -1948,7 +2003,8 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     padding: 10px 18px 24px;
   }}
   body.stand-mode .controls,
-  body.stand-mode .rail-controls,
+  body.stand-mode .controls-drawer,
+  body.stand-mode #btn-display-pop,
   body.stand-mode .deck-toolbar,
   body.stand-mode .source,
   body.stand-mode .footer {{
@@ -2022,7 +2078,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }}
-    .controls, .rail-controls, .form-stepper, .deck-toolbar, .deck-tabs, .deck-peek, .back-link, .deck-flow-footer, .stand-exit-btn {{ display: none !important; }}
+    .controls, .controls-drawer, .form-stepper, .deck-toolbar, .deck-tabs, .deck-peek, .back-link, .deck-flow-footer, .stand-exit-btn {{ display: none !important; }}
     .sheet {{ max-width: none; }}
     .rib-section, .phrase, .stanza, .skel-card {{ break-inside: avoid; }}
     .l-word {{ font-size: 11.5px; }}
@@ -2031,7 +2087,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   }}
 </style>
 </head>
-<body data-view="hybrid" data-chord-mode="name" class="hide-tabs">
+<body data-view="hybrid" data-chord-mode="name" class="hide-tabs unroll-form">
 <div class="sheet">
   <header class="header">
     <div class="title-block">
@@ -2071,14 +2127,18 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
         capo_cls = if capo > 0 { "meta-capo-on" } else { "" },
     );
 
-    // Top Quiet Monochrome Form Roadmap (unified #1, #2, #3... numbering everywhere)
+    // Top Quiet Monochrome Form Roadmap (natural musical naming: Intro, Verse 1, Verse 2, ...)
     html.push_str(r#"  <nav class="form-strip" aria-label="Song Form"><span class="form-kicker">Form</span>"#);
     for (idx, step) in form_steps.iter().enumerate() {
         if idx > 0 {
             html.push_str(r#"<span class="form-sep">→</span>"#);
         }
         let short_name = friendly_kind_name(&step.section_id, &step.section_kind);
-        let num_html = format!(r#"<span class="p-num">#{}</span>"#, step.ordinal + 1);
+        let num_html = if step.total_rounds > 1 {
+            format!(r#"<span class="p-num">{}</span>"#, step.round)
+        } else {
+            String::new()
+        };
         let _ = write!(
             html,
             r#"<button type="button" class="form-pill" data-step="{idx}" data-section="{sec}" data-round="{r}" onclick="selectStep({idx})">{name}{num_html}</button>"#,
@@ -2087,8 +2147,36 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
             name = escape_html(short_name)
         );
     }
-    html.push_str(r#"<span class="form-stepper"><button type="button" title="Previous (←)" onclick="stepForm(-1)">←</button><button type="button" title="Next (→)" onclick="stepForm(1)">→</button><button type="button" title="Clear focus (Esc)" onclick="clearStep()">All</button></span></nav>
-"#);
+    let tab_btn = if has_any_tab {
+        r#"<button type="button" class="util-btn" id="btn-tabs" onclick="toggleTabs()">TAB Segments</button>"#
+    } else {
+        ""
+    };
+    let _ = write!(
+        html,
+        r#"<span class="form-stepper">
+      <button type="button" title="Previous (←)" onclick="stepForm(-1)">←</button>
+      <button type="button" title="Next (→)" onclick="stepForm(1)">→</button>
+      <span class="form-stepper-sep" aria-hidden="true"></span>
+      <button type="button" id="btn-overview" class="active" title="Show / hide Harmonic Overview" onclick="toggleOverview()">Overview</button>
+      <button type="button" id="btn-display-pop" title="Expand Display &amp; View settings" onclick="toggleControlsDrawer()" aria-label="Display &amp; View settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    </span></nav>
+  <div class="controls-drawer" id="controls-drawer" aria-label="Display &amp; View Settings">
+    <div class="mode-tabs" role="group" aria-label="Chord display">
+      <button type="button" class="mode-tab active" data-cmode="name" onclick="setChordMode('name')">Chords</button>
+      <button type="button" class="mode-tab" data-cmode="roman" onclick="setChordMode('roman')">Roman (I–V)</button>
+      <button type="button" class="mode-tab" data-cmode="off" onclick="setChordMode('off')">Colors Only</button>
+    </div>
+    <div class="util-btns">
+      <button type="button" class="util-btn" id="btn-beat-slashes" onclick="toggleBeatSlashes()">Beat Slashes</button>
+      <button type="button" class="util-btn" id="btn-chords" onclick="toggleChords()">Chord Chart</button>
+      {tab_btn}
+      <button type="button" class="util-btn" id="btn-stand" title="Distraction-free play-along mode (F)" onclick="toggleStandMode()">Stand Mode</button>
+      <button type="button" class="util-btn" onclick="window.print()">Print / PDF</button>
+    </div>
+  </div>
+"#,
+    );
 
     // Collapsible Chord Chart (hidden by default)
     if !palette.is_empty() {
@@ -2116,7 +2204,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     <div class="hybrid-layout">
       <aside class="hybrid-rail" aria-label="Harmonic Ribbon Overview">
         <div class="hybrid-rail-sticky">
-        <div class="hybrid-rail-head"><span>Harmonic Overview</span><span>Click # to flip</span></div>
+        <div class="hybrid-rail-head"><span>Harmonic Overview</span></div>
 "#,
     );
     for sec_id in &unique_section_ids {
@@ -2124,41 +2212,13 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
             render_hybrid_skeleton_card(&mut html, sec_id, rounds_list, &form_steps);
         }
     }
-    let tab_btn = if has_any_tab {
-        r#"<button type="button" class="util-btn" id="btn-tabs" onclick="toggleTabs()">TAB Segments</button>"#
-    } else {
-        ""
-    };
-    let _ = write!(
-        html,
-        r#"        <div class="rail-controls" aria-label="Display Settings">
-          <div class="rail-controls-head">Display &amp; View</div>
-          <div class="mode-tabs" role="group" aria-label="Chord display">
-            <button type="button" class="mode-tab active" data-cmode="name" onclick="setChordMode('name')">Chords</button>
-            <button type="button" class="mode-tab" data-cmode="roman" onclick="setChordMode('roman')">Roman</button>
-            <button type="button" class="mode-tab" data-cmode="off" onclick="setChordMode('off')">Colors</button>
-          </div>
-          <div class="util-btns">
-            <button type="button" class="util-btn" id="btn-beat-slashes" onclick="toggleBeatSlashes()">Beat Slashes</button>
-            <button type="button" class="util-btn" id="btn-chords" onclick="toggleChords()">Chord Chart</button>
-            {tab_btn}
-            <button type="button" class="util-btn" id="btn-unroll" title="Unroll all sections top-to-bottom in Form playback order" onclick="toggleUnroll()">Unroll Form</button>
-            <button type="button" class="util-btn" id="btn-stand" title="Distraction-free play-along mode (F)" onclick="toggleStandMode()">Stand Mode</button>
-            <button type="button" class="util-btn" onclick="window.print()">Print / PDF</button>
-          </div>
-        </div>
-        </div>
+    html.push_str(
+        r#"        </div>
       </aside>
-      <main class="hybrid-stage" aria-label="Layered Z-Deck">
-        <div class="deck-grouped">
+      <main class="hybrid-stage" aria-label="Song Sections in Form Order">
+        <div class="deck-unrolled">
 "#,
     );
-    for sec_id in &unique_section_ids {
-        if let Some(rounds_list) = section_rounds_bars.get(sec_id) {
-            render_deck_section(&mut html, sec_id, rounds_list, &form_steps, meta, cols, true);
-        }
-    }
-    html.push_str("        </div>\n        <div class=\"deck-unrolled\">\n");
     for (step, bars) in &unrolled_groups {
         render_unrolled_step(&mut html, step, bars, &form_steps, meta, cols);
     }
@@ -2525,27 +2585,26 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     syncGlobalTabBtn();
   }
 
+  function toggleOverview() {
+    document.body.classList.toggle('hide-overview');
+    const visible = !document.body.classList.contains('hide-overview');
+    document.getElementById('btn-overview')?.classList.toggle('active', visible);
+  }
+
+  function toggleControlsDrawer() {
+    const open = document.body.classList.toggle('show-controls');
+    document.getElementById('btn-display-pop')?.classList.toggle('active', open);
+  }
+
   function toggleStandMode() {
+    document.body.classList.remove('show-controls');
+    document.getElementById('btn-display-pop')?.classList.remove('active');
     document.body.classList.toggle('stand-mode');
     document.getElementById('btn-stand')?.classList.toggle('active');
   }
 
-  function syncRailVariations(secId, layer) {
-    document.querySelectorAll(`.hskel-card[data-hskel-section="${CSS.escape(secId)}"]`).forEach(card => {
-      card.querySelectorAll('.hskel-pill[data-round]').forEach(btn => {
-        btn.classList.toggle('active', parseInt(btn.dataset.round, 10) === layer);
-      });
-      card.querySelectorAll('.rib-var-line[data-rounds]').forEach(line => {
-        const rs = line.dataset.rounds.split(',').map(x => parseInt(x, 10));
-        const match = rs.includes(layer);
-        line.classList.toggle('active-var', match);
-        line.classList.toggle('dimmed', !match);
-      });
-      card.querySelectorAll('.hskel-volta[data-rounds]').forEach(v => {
-        const rs = v.dataset.rounds.split(',').map(x => parseInt(x, 10));
-        v.classList.toggle('dimmed', !rs.includes(layer));
-      });
-    });
+  function syncRailVariations(_secId, _layer) {
+    // Keep Harmonic Overview variations consistently full-contrast (no dimming).
   }
 
   function setDeckLayer(secId, layer) {
@@ -2597,11 +2656,29 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  function cycleOverviewSection(secId) {
+    const pills = Array.from(document.querySelectorAll('.form-pill'));
+    const matching = pills
+      .map((p, idx) => ({ idx, sec: p.dataset.section }))
+      .filter(item => item.sec === secId);
+    if (!matching.length) return;
+    const curPos = matching.findIndex(item => item.idx === activeStep);
+    if (curPos === -1) {
+      selectStep(matching[0].idx);
+    } else if (curPos + 1 < matching.length) {
+      selectStep(matching[curPos + 1].idx);
+    } else {
+      clearStep();
+    }
+  }
+
   function clearStep() {
     activeStep = -1;
     document.querySelectorAll('.form-pill, .deck-step-pill, .hskel-pill[data-step]').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.rib-section, .deck-section, .stanza').forEach(el => el.classList.remove('focused'));
-    document.querySelectorAll('.lyric-band').forEach(el => el.classList.remove('dimmed'));
+    document.querySelectorAll('.lyric-band, .rib-var-line, .hskel-volta').forEach(el => {
+      el.classList.remove('dimmed', 'active-var');
+    });
     hlSkel('');
   }
 
@@ -2669,7 +2746,8 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     else if (e.key === 'ArrowLeft') { e.preventDefault(); stepForm(-1); }
     else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleStandMode(); }
     else if (e.key === 'Escape') {
-      if (activeStep !== -1) clearStep();
+      if (document.body.classList.contains('show-controls')) toggleControlsDrawer();
+      else if (activeStep !== -1) clearStep();
       else if (document.body.classList.contains('stand-mode')) toggleStandMode();
     }
   });
@@ -2934,8 +3012,9 @@ fn render_deck_phrases(
         }
         html.push_str("</div>");
 
-        // 3. Consistent colored bar (harmony backdrop + beat grid + beat-positioned lyrics)
-        html.push_str(r#"<div class="deck-phrase-grid deck-bars-row">"#);
+        // 3. Consistent colored bar (harmony backdrop + beat grid + beat-positioned lyrics; sleek narrow ribbon if no lyrics)
+        let row_lyr_cls = if chunk_has_lyrics { "" } else { " no-lyrics" };
+        let _ = write!(html, r#"<div class="deck-phrase-grid deck-bars-row{row_lyr_cls}">"#);
         for bar in chunk {
             let ch = extract_chords(bar);
             let lyr = extract_lyrics(bar);
@@ -2974,7 +3053,7 @@ fn render_unrolled_step(
     html: &mut String,
     step: &FormStep,
     bars: &[Arc<model::TabBar>],
-    form_steps: &[FormStep],
+    _form_steps: &[FormStep],
     meta: &TabMeta,
     cols: usize,
 ) {
@@ -2986,8 +3065,11 @@ fn render_unrolled_step(
     let sec_title = friendly_section_name(&step.section_id, &step.section_kind);
     let sec_esc = escape_html(&step.section_id);
     let ord = step.ordinal;
-    let step_num = ord + 1;
-    let total_steps = form_steps.len();
+    let num_html = if step.total_rounds > 1 {
+        format!(r#"<span class="deck-title-num">{}</span>"#, step.round)
+    } else {
+        String::new()
+    };
 
     let sec_has_tab = active_bars
         .iter()
@@ -3002,7 +3084,7 @@ fn render_unrolled_step(
         html,
         r#"        <section class="deck-section" data-deck-section="{sec_esc}" data-unroll-step="{ord}" data-round="{r}"{sec_tab_attr} onmouseenter="hlSkel('{sec_esc}')" onmouseleave="hlSkel('')">
           <div class="deck-header">
-            <div class="deck-title-group"><h2>{title}</h2></div>
+            <div class="deck-title-group"><h2 onclick="selectStep({ord})">{title}{num_html}</h2></div>
             <div class="deck-tabs">"#,
         r = step.round,
         title = escape_html(&sec_title),
@@ -3010,36 +3092,14 @@ fn render_unrolled_step(
     if sec_has_tab {
         let _ = write!(
             html,
-            r#"<button type="button" class="deck-tab-btn" title="Toggle TAB for #{step_num}" onclick="toggleUnrollTab({ord})">TAB</button>"#
+            r#"<button type="button" class="deck-tab-btn" title="Toggle TAB for {title}" onclick="toggleUnrollTab({ord})">TAB</button>"#,
+            title = escape_html(&sec_title)
         );
     }
-    let _ = write!(
-        html,
-        r#"<button type="button" class="deck-step-pill" data-step="{ord}" onclick="selectStep({ord})">#{step_num}</button></div>
-          </div>
-          <div class="deck-stage"><div class="deck-card">"#
-    );
+    html.push_str("</div>\n          </div>\n          <div class=\"deck-stage\"><div class=\"deck-card\">");
 
     render_deck_phrases(html, &active_bars, meta, cols);
-
-    html.push_str(r#"<div class="deck-flow-footer">"#);
-    let _ = write!(
-        html,
-        r#"<span class="deck-step-meta">#{step_num} / {total_steps}</span><span>"#
-    );
-    if let Some(next_step) = form_steps.get(ord + 1) {
-        let next_name = friendly_kind_name(&next_step.section_id, &next_step.section_kind);
-        let next_label = format!("#{} {}", next_step.ordinal + 1, next_name);
-        let _ = write!(
-            html,
-            r#"<button type="button" class="deck-next-btn" onclick="selectStep({})">Next → {}</button>"#,
-            next_step.ordinal,
-            escape_html(&next_label)
-        );
-    } else {
-        html.push_str(r#"<span class="deck-end-badge">Fin · End of song</span>"#);
-    }
-    html.push_str("</span></div></div></div>\n        </section>\n");
+    html.push_str("</div></div>\n        </section>\n");
 }
 
 /// Shared Z-Deck section renderer (used by View B and View D right stage).
@@ -3156,47 +3216,6 @@ fn render_deck_section(
             let _ = write!(html, r#"<div class="fanout-badge">{step_txt}</div>"#);
         }
         render_deck_phrases(html, &active_bars, meta, cols);
-        // Inline "Next →" flow cues from Form roadmap (supports collapsed identical passes cleanly!)
-        let matching_steps: Vec<&FormStep> = form_steps
-            .iter()
-            .filter(|st| st.section_id == sec_id && rs.contains(&st.round))
-            .collect();
-        if !matching_steps.is_empty() {
-            let total_steps = form_steps.len();
-            let step_nums = matching_steps
-                .iter()
-                .map(|st| format!("#{}", st.ordinal + 1))
-                .collect::<Vec<_>>()
-                .join(" & ");
-            html.push_str(r#"<div class="deck-flow-footer">"#);
-            let _ = write!(
-                html,
-                r#"<span class="deck-step-meta">{step_nums} / {total_steps}</span><span style="display:inline-flex;gap:6px;align-items:center">"#
-            );
-            for st in &matching_steps {
-                let prefix = if matching_steps.len() > 1 {
-                    format!("#{}: ", st.ordinal + 1)
-                } else {
-                    String::new()
-                };
-                if let Some(next_step) = form_steps.get(st.ordinal + 1) {
-                    let next_name = friendly_kind_name(&next_step.section_id, &next_step.section_kind);
-                    let next_label = format!("#{} {}", next_step.ordinal + 1, next_name);
-                    let _ = write!(
-                        html,
-                        r#"<button type="button" class="deck-next-btn" onclick="selectStep({})">{prefix}Next → {}</button>"#,
-                        next_step.ordinal,
-                        escape_html(&next_label)
-                    );
-                } else {
-                    let _ = write!(
-                        html,
-                        r#"<span class="deck-end-badge">{prefix}Fin · End of song</span>"#
-                    );
-                }
-            }
-            html.push_str("</span></div>");
-        }
         html.push_str("</div>");
     }
     html.push_str("</div></div>\n        </section>\n");
@@ -3237,40 +3256,10 @@ fn render_hybrid_skeleton_card(
         }
     }
 
-    // Check if passes visually differ (so multi-layer cards highlight the active # pill!)
-    let mut layer_sigs: Vec<Vec<(Vec<ChordSlotData>, Vec<LyricTokenData>, usize)>> = Vec::new();
-    for (_, bars) in rounds_list {
-        let sig = pass_visual_signature(bars);
-        if !layer_sigs.contains(&sig) {
-            layer_sigs.push(sig);
-        }
-    }
-    let is_multi_layer = layer_sigs.len() > 1;
-
-    let mut pills_html = String::from(r#"<span class="hskel-pills">"#);
-    for (idx, st) in form_steps.iter().filter(|st| st.section_id == sec_id).enumerate() {
-        let step_num = st.ordinal + 1;
-        if is_multi_layer {
-            let act = if idx == 0 { " active" } else { "" };
-            let _ = write!(
-                pills_html,
-                r#"<button type="button" class="hskel-pill{act}" data-round="{r}" onclick="jumpHybrid('{sec_esc}', {r}, event)">#{step_num}</button>"#,
-                r = st.round
-            );
-        } else {
-            let _ = write!(
-                pills_html,
-                r#"<button type="button" class="hskel-pill" data-step="{ord}" onclick="event.stopPropagation(); selectStep({ord})">#{step_num}</button>"#,
-                ord = st.ordinal
-            );
-        }
-    }
-    pills_html.push_str("</span>");
-
     let _ = write!(
         html,
-        r#"        <div class="hskel-card" data-hskel-section="{sec_esc}" onclick="jumpHybrid('{sec_esc}', 0)">
-          <div class="hskel-card-head"><span class="skel-tag">{title}</span>{pills_html}</div>
+        r#"        <div class="hskel-card" data-hskel-section="{sec_esc}" onclick="cycleOverviewSection('{sec_esc}')">
+          <div class="hskel-card-head"><span class="skel-tag">{title}</span></div>
 "#,
         title = escape_html(&sec_title),
     );
@@ -3347,7 +3336,7 @@ fn render_hskel_ribbon_row(
                     .join(",");
                 let _ = write!(
                     html,
-                    r#"<div class="rib-var-line" data-rounds="{rcsv}" title="Switch to {tag}" onclick="jumpHybrid('{sec_esc}', {target_r}, event)"><span class="rib-var-tag">{tag}</span>{}</div>"#,
+                    r#"<div class="rib-var-line" data-rounds="{rcsv}" title="Switch to {tag}" onclick="jumpHybrid('{sec_esc}', {target_r}, event)">{}</div>"#,
                     render_ribbon_segments(slots, true)
                 );
             }
