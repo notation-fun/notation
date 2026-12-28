@@ -520,6 +520,22 @@ pub fn render_songbook_index_html(site_title: &str, entries: &[SongIndexEntry]) 
         .filter(|e| e.language == "Instrumental")
         .count();
     let playtest_count = entries.iter().filter(|e| e.status == "playtest").count();
+    let cat_pills: String = [
+        ("songs", "Songs"),
+        ("classical", "Classical"),
+        ("fingerstyle", "Fingerstyle"),
+        ("drafts", "Drafts"),
+        ("beginner", "Beginner"),
+    ]
+    .iter()
+    .filter(|(k, _)| entries.iter().any(|e| e.category == *k))
+    .map(|(k, label)| {
+        format!(
+            r#"        <button type="button" class="pill" data-cat="{k}" onclick="setCat('{k}')">{label}</button>"#
+        )
+    })
+    .collect::<Vec<_>>()
+    .join("\n");
 
     format!(
         r##"<!DOCTYPE html>
@@ -927,11 +943,7 @@ pub fn render_songbook_index_html(site_title: &str, entries: &[SongIndexEntry]) 
       </div>
       <div class="pill-bar" id="cat-bar">
         <button type="button" class="pill active" data-cat="all" onclick="setCat('all')">All Types</button>
-        <button type="button" class="pill" data-cat="songs" onclick="setCat('songs')">Songs</button>
-        <button type="button" class="pill" data-cat="classical" onclick="setCat('classical')">Classical</button>
-        <button type="button" class="pill" data-cat="fingerstyle" onclick="setCat('fingerstyle')">Fingerstyle</button>
-        <button type="button" class="pill" data-cat="drafts" onclick="setCat('drafts')">Drafts</button>
-        <button type="button" class="pill" data-cat="beginner" onclick="setCat('beginner')">Beginner</button>
+{cat_pills}
       </div>
     </div>
     <div class="filter-group">
