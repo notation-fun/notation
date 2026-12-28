@@ -520,22 +520,45 @@ pub fn render_songbook_index_html(site_title: &str, entries: &[SongIndexEntry]) 
         .filter(|e| e.language == "Instrumental")
         .count();
     let playtest_count = entries.iter().filter(|e| e.status == "playtest").count();
-    let cat_pills: String = [
+    let active_cats: Vec<(&str, &str)> = [
         ("songs", "Songs"),
         ("classical", "Classical"),
         ("fingerstyle", "Fingerstyle"),
         ("drafts", "Drafts"),
         ("beginner", "Beginner"),
     ]
-    .iter()
+    .into_iter()
     .filter(|(k, _)| entries.iter().any(|e| e.category == *k))
-    .map(|(k, label)| {
+    .collect();
+    let cat_bar_html = if active_cats.len() > 1 {
+        let pills = active_cats
+            .iter()
+            .map(|(k, label)| {
+                format!(
+                    r#"        <button type="button" class="pill" data-cat="{k}" onclick="setCat('{k}')">{label}</button>"#
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         format!(
-            r#"        <button type="button" class="pill" data-cat="{k}" onclick="setCat('{k}')">{label}</button>"#
+            r#"      <div class="pill-bar" id="cat-bar">
+        <button type="button" class="pill active" data-cat="all" onclick="setCat('all')">All Types</button>
+{pills}
+      </div>"#
         )
-    })
-    .collect::<Vec<_>>()
-    .join("\n");
+    } else {
+        String::new()
+    };
+    let inst_stat = if inst_count > 0 {
+        format!(r#"<span class="stat-pill">{inst_count} Inst</span>"#)
+    } else {
+        String::new()
+    };
+    let inst_lang_pill = if inst_count > 0 {
+        r#"        <button type="button" class="pill" data-lang="Instrumental" onclick="setLang('Instrumental')">Instrumental</button>"#
+    } else {
+        ""
+    };
 
     format!(
         r##"<!DOCTYPE html>
@@ -919,7 +942,7 @@ pub fn render_songbook_index_html(site_title: &str, entries: &[SongIndexEntry]) 
       <span class="stat-pill">{with_tab} with TAB</span>
       <span class="stat-pill">{cn_count} CN</span>
       <span class="stat-pill">{en_count} EN</span>
-      <span class="stat-pill">{inst_count} Inst</span>
+      {inst_stat}
       {playtest_stat}
     </div>
   </header>
@@ -939,12 +962,9 @@ pub fn render_songbook_index_html(site_title: &str, entries: &[SongIndexEntry]) 
         <button type="button" class="pill active" data-lang="all" onclick="setLang('all')">All</button>
         <button type="button" class="pill" data-lang="CN" onclick="setLang('CN')">CN</button>
         <button type="button" class="pill" data-lang="EN" onclick="setLang('EN')">EN</button>
-        <button type="button" class="pill" data-lang="Instrumental" onclick="setLang('Instrumental')">Instrumental</button>
+{inst_lang_pill}
       </div>
-      <div class="pill-bar" id="cat-bar">
-        <button type="button" class="pill active" data-cat="all" onclick="setCat('all')">All Types</button>
-{cat_pills}
-      </div>
+{cat_bar_html}
     </div>
     <div class="filter-group">
       <button type="button" class="toggle-btn" id="btn-playtest" onclick="toggleFlag('playtest')">Play-Test Queue ({playtest_count})</button>
