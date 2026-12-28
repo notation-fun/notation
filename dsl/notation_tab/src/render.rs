@@ -2155,10 +2155,6 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     let _ = write!(
         html,
         r#"<span class="form-stepper">
-      <button type="button" title="Previous (←)" onclick="stepForm(-1)">←</button>
-      <button type="button" title="Next (→)" onclick="stepForm(1)">→</button>
-      <span class="form-stepper-sep" aria-hidden="true"></span>
-      <button type="button" id="btn-overview" class="active" title="Show / hide Harmonic Overview" onclick="toggleOverview()">Overview</button>
       <button type="button" id="btn-display-pop" title="Expand Display &amp; View settings" onclick="toggleControlsDrawer()" aria-label="Display &amp; View settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </span></nav>
   <div class="controls-drawer" id="controls-drawer" aria-label="Display &amp; View Settings">
@@ -2168,6 +2164,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       <button type="button" class="mode-tab" data-cmode="off" onclick="setChordMode('off')">Colors Only</button>
     </div>
     <div class="util-btns">
+      <button type="button" class="util-btn active" id="btn-overview" title="Show / hide Harmonic Overview" onclick="toggleOverview()">Overview</button>
       <button type="button" class="util-btn" id="btn-beat-slashes" onclick="toggleBeatSlashes()">Beat Slashes</button>
       <button type="button" class="util-btn" id="btn-chords" onclick="toggleChords()">Chord Chart</button>
       {tab_btn}
