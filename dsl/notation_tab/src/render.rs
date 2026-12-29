@@ -784,6 +784,12 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
         }
     }
 
+    // Build Repeat / Near-Repeat Deduplication Plan across Form steps
+    let unrolled_repeat_plans = compute_unrolled_repeat_plans(&unrolled_groups, meta);
+    let has_any_repeat_link = unrolled_repeat_plans
+        .iter()
+        .any(|p| !matches!(p, UnrolledRepeatPlan::Standalone));
+
     // Unique sections in first-appearance order
     let mut unique_section_ids: Vec<String> = Vec::new();
     let mut section_rounds_bars: HashMap<String, Vec<(usize, Vec<Arc<model::TabBar>>)>> =
@@ -829,6 +835,11 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
         .any(|b| b.get_lane_of_kind(model::LaneKind::Strings, None).is_some());
 
     let cols = opts.cols.max(1);
+    let fonts_dir = if opts.back_href.is_some() {
+        "../fonts"
+    } else {
+        "fonts"
+    };
     let title_esc = escape_html(&opts.title);
     let artist_esc = escape_html(&opts.artist);
     let source_esc = escape_html(&opts.source);
@@ -857,6 +868,46 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     --muted: #7C6E62;
     --quiet: #A6988B;
     --cols: {cols};
+    --chord-font: "PetalumaChord", cursive, sans-serif;
+  }}
+  @font-face {{
+    font-family: "B612Chord";
+    src: url("{fonts_dir}/B612-Bold.woff2") format("woff2"),
+         url("{fonts_dir}/B612-Bold.ttf") format("truetype");
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+  }}
+  @font-face {{
+    font-family: "EdwinChord";
+    src: url("{fonts_dir}/Edwin-Bold.otf") format("opentype");
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+  }}
+  @font-face {{
+    font-family: "PetalumaChord";
+    src: url("{fonts_dir}/PetalumaScript.otf") format("opentype");
+    font-weight: 400 700;
+    font-style: normal;
+    font-display: swap;
+  }}
+  body[data-chord-font="b612"] {{ --chord-font: "B612Chord", -apple-system, sans-serif; }}
+  body[data-chord-font="edwin"] {{ --chord-font: "EdwinChord", Georgia, serif; }}
+  body[data-chord-font="petaluma"] {{ --chord-font: "PetalumaChord", cursive, sans-serif; }}
+
+  .rib-name, .rib-roman, .palette-name, .palette-deg, .ic-chip {{
+    font-family: var(--chord-font);
+    font-synthesis: none;
+  }}
+  .rib-name, .rib-roman, .palette-name, .ic-chip {{
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }}
+  body[data-chord-font="petaluma"] .rib-name,
+  body[data-chord-font="petaluma"] .palette-name {{
+    font-weight: 400;
+    letter-spacing: 0.02em;
   }}
   * {{ box-sizing: border-box; }}
   body {{
@@ -1100,10 +1151,8 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   /* Collapsible Display & View drawer bar (hidden by default, expands cleanly under Form!) */
   .controls-drawer {{
     display: none;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 12px;
+    flex-direction: column;
+    gap: 8px;
     padding: 8px 12px;
     background: #FFFFFF;
     border: 1px solid var(--hairline);
@@ -1112,6 +1161,38 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   }}
   body.show-controls .controls-drawer {{
     display: flex;
+  }}
+  .drawer-main-row {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    width: 100%;
+  }}
+  .drawer-font-row {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding-top: 7px;
+    border-top: 1px solid var(--hairline);
+    width: 100%;
+  }}
+  .font-picker-group {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }}
+  .drawer-kicker {{
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--quiet);
+    margin-right: 2px;
   }}
   .controls-drawer .util-btn.partial {{
     border-color: #26201C;
@@ -1372,6 +1453,305 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   .deck-section.focused .deck-title-num {{
     color: var(--ink);
   }}
+
+  /* =========================================================
+     REPEAT DEDUPLICATION & NEAR-REPEAT DIFFING (STRICT MONOCHROME)
+     ========================================================= */
+  .rep-sign-svg {{
+    width: 10px;
+    height: 17px;
+    flex-shrink: 0;
+    color: var(--muted);
+    opacity: 0.85;
+  }}
+  .repeat-twins-bar {{
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 4px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: #F4EFE7;
+    border: 1px solid var(--hairline);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    vertical-align: 1px;
+  }}
+  .repeat-twins-bar .rep-sign-svg {{
+    width: 8px;
+    height: 13px;
+  }}
+  .repeat-eq-lbl {{
+    font-weight: 800;
+    color: var(--muted);
+    letter-spacing: 0.01em;
+  }}
+  .repeat-twin-chip {{
+    appearance: none;
+    background: #FFFFFF;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 4px;
+    padding: 0 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.5;
+    color: var(--ink);
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }}
+  .repeat-twin-chip:hover {{
+    background: #26201C;
+    color: #FCF9F4;
+    border-color: #26201C;
+  }}
+
+  /* Collapsed Exact-Repeat Placeholder Card */
+  .deck-section > .repeat-placeholder {{
+    display: none;
+  }}
+  body:not(.expand-repeats) .deck-section[data-repeat-state="collapsed"] {{
+    margin-bottom: 14px;
+  }}
+  body:not(.expand-repeats) .deck-section[data-repeat-state="collapsed"] > .deck-header,
+  body:not(.expand-repeats) .deck-section[data-repeat-state="collapsed"] > .deck-stage {{
+    display: none;
+  }}
+  body:not(.expand-repeats) .deck-section[data-repeat-state="collapsed"] > .repeat-placeholder {{
+    display: flex;
+  }}
+  .repeat-placeholder {{
+    appearance: none;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 12px;
+    background: #FAF6F0;
+    border: 1px dashed rgba(90, 72, 56, 0.34);
+    border-radius: 9px;
+    color: var(--ink);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  }}
+  .repeat-placeholder:hover {{
+    background: #FFFFFF;
+    border-style: solid;
+    border-color: #26201C;
+    box-shadow: 0 3px 12px rgba(40, 28, 18, 0.08);
+  }}
+  .deck-section.focused > .repeat-placeholder {{
+    border-style: solid;
+    border-color: #26201C;
+    background: #FFFFFF;
+  }}
+  .rp-left {{
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px 9px;
+    min-width: 0;
+  }}
+  .rp-title {{
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--ink);
+    white-space: nowrap;
+  }}
+  .rp-num {{
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-left: 3px;
+  }}
+  .rp-badge {{
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #EDE6DC;
+    border: 1px solid var(--hairline);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+  }}
+  .rp-preview {{
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 420px;
+  }}
+  .rp-right {{
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+  }}
+  .rp-action {{
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    padding: 2px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--hairline-strong);
+    background: #FFFFFF;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }}
+  .repeat-placeholder:hover .rp-action {{
+    background: #26201C;
+    color: #FCF9F4;
+    border-color: #26201C;
+  }}
+
+  /* Near-Repeat Section Badge, Folded Identical Phrase Strips & Differing Bar Markers */
+  .near-repeat-badge {{
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border-radius: 5px;
+    background: #F4EFE7;
+    border: 1px solid var(--hairline-strong);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+  }}
+  .near-repeat-badge:hover {{
+    background: #26201C;
+    color: #FCF9F4;
+    border-color: #26201C;
+  }}
+  .deck-fold-btn {{
+    appearance: none;
+    background: #FFFFFF;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 5px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--muted);
+    cursor: pointer;
+  }}
+  .deck-fold-btn:hover {{
+    color: var(--ink);
+    border-color: var(--ink);
+  }}
+  .phrase-fold-group + .deck-phrase,
+  .deck-phrase + .phrase-fold-group,
+  .phrase-fold-group + .phrase-fold-group {{
+    border-top: 1px solid rgba(90, 72, 56, 0.10);
+  }}
+  .phrase-fold-group[data-folded="true"] > .phrase-fold-body {{
+    display: none;
+  }}
+  .phrase-fold-group[data-folded="false"] > .phrase-repeat-strip {{
+    display: none;
+  }}
+  body.expand-repeats .phrase-fold-group > .phrase-repeat-strip,
+  body.expand-repeats .deck-fold-btn {{
+    display: none !important;
+  }}
+  body.expand-repeats .phrase-fold-group > .phrase-fold-body {{
+    display: block !important;
+  }}
+  .phrase-repeat-strip {{
+    appearance: none;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 12px;
+    background: #FAF6F0;
+    border: none;
+    color: var(--muted);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+  }}
+  .phrase-repeat-strip:hover {{
+    background: #F2ECE2;
+    color: var(--ink);
+  }}
+  .prs-left {{
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    min-width: 0;
+  }}
+  .phrase-repeat-strip .rep-sign-svg {{
+    width: 8px;
+    height: 14px;
+  }}
+  .prs-range {{
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--ink);
+    white-space: nowrap;
+  }}
+  .prs-cue {{
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 440px;
+  }}
+  .prs-right {{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }}
+  .prs-action {{
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--muted);
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--hairline-strong);
+    background: #FFFFFF;
+  }}
+  .phrase-repeat-strip:hover .prs-action {{
+    color: var(--ink);
+    border-color: var(--ink);
+  }}
+  .deck-bar-chords-above.is-diff-chords {{
+    position: relative;
+    align-items: center;
+  }}
+  .diff-bar-tag {{
+    margin-left: auto;
+    margin-right: 3px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: #26201C;
+    color: #FCF9F4;
+    font-size: 9.5px;
+    font-weight: 800;
+    line-height: 1.45;
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+  }}
+  .deck-bar.is-diff-bar {{
+    box-shadow: inset 0 -2.5px 0 #26201C;
+  }}
   .deck-tabs {{
     display: inline-flex;
     gap: 4px;
@@ -1534,7 +1914,64 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     letter-spacing: 0.06em;
   }}
   body.deck-fanout .fanout-badge {{ display: block; }}
-  .deck-unrolled {{ display: block; }}
+  .deck-unrolled {{ display: block; position: relative; }}
+  .deck-unrolled.has-repeat-links {{ padding-left: 24px; }}
+  body.expand-repeats .deck-unrolled.has-repeat-links {{ padding-left: 24px; }}
+  .repeat-links-svg {{
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 8;
+  }}
+  .rlink-group {{
+    color: rgba(58, 44, 32, 0.44);
+    transition: color 0.14s ease;
+  }}
+  .rlink-group.rlink-active {{
+    color: #26201C;
+  }}
+  .rlink-stroke {{
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.85;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: stroke-width 0.14s ease;
+  }}
+  .rlink-group.is-near .rlink-stroke {{
+    stroke-dasharray: 5 3.5;
+  }}
+  .rlink-group.rlink-active .rlink-stroke {{
+    stroke-width: 2.45;
+  }}
+  .rlink-fill {{
+    fill: currentColor;
+  }}
+  .rlink-hit {{
+    fill: none;
+    stroke: transparent;
+    stroke-width: 14;
+    pointer-events: stroke;
+    cursor: pointer;
+  }}
+  .deck-section.repeat-peer-hl .deck-card {{
+    border-color: #26201C;
+    box-shadow: 0 4px 18px rgba(40, 28, 18, 0.12);
+  }}
+  .deck-section.repeat-peer-hl > .repeat-placeholder {{
+    border-style: solid;
+    border-color: #26201C;
+    background: #FFFFFF;
+    box-shadow: 0 3px 12px rgba(40, 28, 18, 0.10);
+  }}
+  .deck-section.repeat-peer-hl .deck-title-group h2,
+  .deck-section.repeat-peer-hl .deck-title-num {{
+    color: var(--ink);
+  }}
   .deck-phrase {{
     padding: 10px 12px;
     background: #FFFFFF;
@@ -1872,7 +2309,8 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     display: grid;
     grid-template-columns: minmax(236px, 23.5%) 1fr;
     gap: 18px;
-    align-items: start;
+    align-items: stretch;
+    min-height: calc(100vh - 150px);
   }}
   body.hide-overview .hybrid-layout {{
     grid-template-columns: 1fr;
@@ -1882,6 +2320,8 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   }}
   .hybrid-rail {{
     min-width: 0;
+    display: flex;
+    flex-direction: column;
   }}
   .hybrid-rail-sticky {{
     position: sticky;
@@ -1892,6 +2332,18 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     max-height: calc(100vh - 64px);
     overflow-y: auto;
     padding-right: 2px;
+  }}
+  .rail-empty-tail {{
+    flex: 1 1 auto;
+    min-height: 48px;
+    cursor: pointer;
+  }}
+  .hybrid-stage .deck-unrolled .deck-header,
+  .hybrid-stage .deck-unrolled .deck-card {{
+    cursor: pointer;
+  }}
+  .hybrid-stage .deck-unrolled .deck-card:hover {{
+    border-color: rgba(38, 32, 28, 0.45);
   }}
   .rail-controls-head {{
     font-size: 10px;
@@ -2067,8 +2519,9 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
 
   @media (max-width: 900px) {{
     body {{ padding: 12px; }}
-    .skel-layout, .hybrid-layout {{ grid-template-columns: 1fr; }}
+    .skel-layout, .hybrid-layout {{ grid-template-columns: 1fr; min-height: 0; }}
     .skel-rail, .hybrid-rail-sticky {{ position: static; height: auto; max-height: none; }}
+    .rail-empty-tail {{ display: none; }}
   }}
   @media print {{
     @page {{ size: auto; margin: 9mm; }}
@@ -2078,7 +2531,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }}
-    .controls, .controls-drawer, .form-stepper, .deck-toolbar, .deck-tabs, .deck-peek, .back-link, .deck-flow-footer, .stand-exit-btn {{ display: none !important; }}
+    .controls, .controls-drawer, .form-stepper, .deck-toolbar, .deck-tabs, .deck-peek, .back-link, .deck-flow-footer, .stand-exit-btn, .rp-action, .prs-action {{ display: none !important; }}
     .sheet {{ max-width: none; }}
     .rib-section, .phrase, .stanza, .skel-card {{ break-inside: avoid; }}
     .l-word {{ font-size: 11.5px; }}
@@ -2087,7 +2540,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   }}
 </style>
 </head>
-<body data-view="hybrid" data-chord-mode="name" class="hide-tabs unroll-form">
+<body data-view="hybrid" data-chord-mode="name" data-chord-font="petaluma" class="hide-tabs unroll-form">
 <div class="sheet">
   <header class="header">
     <div class="title-block">
@@ -2158,18 +2611,33 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       <button type="button" id="btn-display-pop" title="Expand Display &amp; View settings" onclick="toggleControlsDrawer()" aria-label="Display &amp; View settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </span></nav>
   <div class="controls-drawer" id="controls-drawer" aria-label="Display &amp; View Settings">
-    <div class="mode-tabs" role="group" aria-label="Chord display">
-      <button type="button" class="mode-tab active" data-cmode="name" onclick="setChordMode('name')">Chords</button>
-      <button type="button" class="mode-tab" data-cmode="roman" onclick="setChordMode('roman')">Roman (I–V)</button>
-      <button type="button" class="mode-tab" data-cmode="off" onclick="setChordMode('off')">Colors Only</button>
+    <div class="drawer-main-row">
+      <div class="drawer-left">
+        <button type="button" class="util-btn active" id="btn-overview" title="Show / hide Harmonic Overview" onclick="toggleOverview()">Overview</button>
+      </div>
+      <div class="mode-tabs" role="group" aria-label="Chord display">
+        <button type="button" class="mode-tab active" data-cmode="name" onclick="setChordMode('name')">Chords</button>
+        <button type="button" class="mode-tab" data-cmode="roman" onclick="setChordMode('roman')">Roman (I–V)</button>
+        <button type="button" class="mode-tab" data-cmode="off" onclick="setChordMode('off')">Colors Only</button>
+      </div>
+      <div class="util-btns">
+        <button type="button" class="util-btn active" id="btn-dedup" title="Collapse repeated identical sections &amp; phrases into linked placeholders" onclick="toggleDedup()">Deduplicate</button>
+        <button type="button" class="util-btn" id="btn-beat-slashes" onclick="toggleBeatSlashes()">Beat Slashes</button>
+        <button type="button" class="util-btn" id="btn-chords" onclick="toggleChords()">Chord Chart</button>
+        {tab_btn}
+        <button type="button" class="util-btn" id="btn-stand" title="Distraction-free play-along mode (F)" onclick="toggleStandMode()">Stand Mode</button>
+        <button type="button" class="util-btn" onclick="window.print()">Print / PDF</button>
+      </div>
     </div>
-    <div class="util-btns">
-      <button type="button" class="util-btn active" id="btn-overview" title="Show / hide Harmonic Overview" onclick="toggleOverview()">Overview</button>
-      <button type="button" class="util-btn" id="btn-beat-slashes" onclick="toggleBeatSlashes()">Beat Slashes</button>
-      <button type="button" class="util-btn" id="btn-chords" onclick="toggleChords()">Chord Chart</button>
-      {tab_btn}
-      <button type="button" class="util-btn" id="btn-stand" title="Distraction-free play-along mode (F)" onclick="toggleStandMode()">Stand Mode</button>
-      <button type="button" class="util-btn" onclick="window.print()">Print / PDF</button>
+    <div class="drawer-font-row">
+      <div class="font-picker-group" role="group" aria-label="Chord Font">
+        <span class="drawer-kicker">Chord Font</span>
+        <div class="mode-tabs">
+          <button type="button" class="mode-tab active" data-cfont="petaluma" onclick="setChordFont('petaluma')">Petaluma</button>
+          <button type="button" class="mode-tab" data-cfont="b612" onclick="setChordFont('b612')">B612</button>
+          <button type="button" class="mode-tab" data-cfont="edwin" onclick="setChordFont('edwin')">Edwin</button>
+        </div>
+      </div>
     </div>
   </div>
 "#,
@@ -2199,7 +2667,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     html.push_str(
         r#"  <div class="view-panel view-hybrid">
     <div class="hybrid-layout">
-      <aside class="hybrid-rail" aria-label="Harmonic Ribbon Overview">
+      <aside class="hybrid-rail" aria-label="Harmonic Ribbon Overview" onclick="onRailEmptyClick(event)">
         <div class="hybrid-rail-sticky">
         <div class="hybrid-rail-head"><span>Harmonic Overview</span></div>
 "#,
@@ -2209,15 +2677,31 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
             render_hybrid_skeleton_card(&mut html, sec_id, rounds_list, &form_steps);
         }
     }
-    html.push_str(
+    let unroll_link_cls = if has_any_repeat_link {
+        " has-repeat-links"
+    } else {
+        ""
+    };
+    let _ = write!(
+        html,
         r#"        </div>
+        <div class="rail-empty-tail" title="Click empty space for next section (→)"></div>
       </aside>
       <main class="hybrid-stage" aria-label="Song Sections in Form Order">
-        <div class="deck-unrolled">
-"#,
+        <div class="deck-unrolled{unroll_link_cls}">
+          <svg class="repeat-links-svg" id="repeat-links-svg" aria-hidden="true"></svg>
+"#
     );
-    for (step, bars) in &unrolled_groups {
-        render_unrolled_step(&mut html, step, bars, &form_steps, meta, cols);
+    for (idx, (step, bars)) in unrolled_groups.iter().enumerate() {
+        render_unrolled_step(
+            &mut html,
+            step,
+            bars,
+            &form_steps,
+            &unrolled_repeat_plans[idx],
+            meta,
+            cols,
+        );
     }
     html.push_str("        </div>\n      </main>\n    </div>\n  </div>\n");
 
@@ -2515,6 +2999,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
   function toggleChords() {
     document.body.classList.toggle('show-chords');
     document.getElementById('btn-chords')?.classList.toggle('active');
+    scheduleRepeatLinksRedraw();
   }
 
   function setChordMode(mode) {
@@ -2522,6 +3007,14 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     document.querySelectorAll('[data-cmode]').forEach(b => {
       b.classList.toggle('active', b.dataset.cmode === mode);
     });
+  }
+
+  function setChordFont(fontKey) {
+    document.body.dataset.chordFont = fontKey;
+    document.querySelectorAll('[data-cfont]').forEach(b => {
+      b.classList.toggle('active', b.dataset.cfont === fontKey);
+    });
+    try { localStorage.setItem('songbook_chord_font', fontKey); } catch (_) {}
   }
 
   function toggleBeatSlashes() {
@@ -2555,6 +3048,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       s.querySelector('.deck-tab-btn')?.classList.toggle('active', nextState === 'on');
     });
     syncGlobalTabBtn();
+    scheduleRepeatLinksRedraw();
   }
 
   function toggleSectionTab(secId) {
@@ -2565,6 +3059,7 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       sec.querySelector('.deck-tab-btn')?.classList.toggle('active', nextState === 'on');
     });
     syncGlobalTabBtn();
+    scheduleRepeatLinksRedraw();
   }
 
   function toggleUnrollTab(ord) {
@@ -2574,23 +3069,372 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     sec.dataset.secTab = nextState;
     sec.querySelector('.deck-tab-btn')?.classList.toggle('active', nextState === 'on');
     syncGlobalTabBtn();
+    scheduleRepeatLinksRedraw();
   }
 
   function toggleUnroll() {
     document.body.classList.toggle('unroll-form');
     document.getElementById('btn-unroll')?.classList.toggle('active');
     syncGlobalTabBtn();
+    scheduleRepeatLinksRedraw();
   }
 
   function toggleOverview() {
     document.body.classList.toggle('hide-overview');
     const visible = !document.body.classList.contains('hide-overview');
     document.getElementById('btn-overview')?.classList.toggle('active', visible);
+    scheduleRepeatLinksRedraw();
+  }
+
+  function toggleDedup() {
+    document.body.classList.toggle('expand-repeats');
+    const dedupOn = !document.body.classList.contains('expand-repeats');
+    document.getElementById('btn-dedup')?.classList.toggle('active', dedupOn);
+    scheduleRepeatLinksRedraw();
+  }
+
+  let activeHoverLinkKey = '';
+
+  function setRepeatLinkHighlight(linkKey, on) {
+    activeHoverLinkKey = on ? linkKey : '';
+    document.querySelectorAll('#repeat-links-svg .rlink-group').forEach(g => {
+      const match = (on && g.dataset.linkKey === linkKey) || g.dataset.focusedLink === 'true';
+      g.classList.toggle('rlink-active', match);
+    });
+    document.querySelectorAll('.hybrid-stage .deck-unrolled .deck-section').forEach(sec => {
+      if (!on || !linkKey) {
+        sec.classList.remove('repeat-peer-hl');
+        return;
+      }
+      const keys = (sec.dataset.linkKeys || '').split(',').filter(Boolean);
+      sec.classList.toggle('repeat-peer-hl', keys.includes(linkKey));
+    });
+  }
+
+  function hlRepeatPeer(ord, on) {
+    const sec = document.querySelector(`.hybrid-stage .deck-unrolled .deck-section[data-unroll-step="${ord}"]`);
+    if (!sec) return;
+    const keys = (sec.dataset.linkKeys || '').split(',').filter(Boolean);
+    if (!keys.length) return;
+    setRepeatLinkHighlight(keys[0], on);
+  }
+
+  function clickRepeatConnector(linkKey) {
+    if (linkKey.startsWith('exact:')) {
+      const groupId = linkKey.slice(6);
+      const members = Array.from(document.querySelectorAll(`.hybrid-stage .deck-unrolled .deck-section[data-repeat-group="${CSS.escape(groupId)}"]`));
+      if (members.length < 2) return;
+      const expIdx = members.findIndex(s => s.dataset.repeatState === 'expanded');
+      const nextSec = members[(expIdx + 1) % members.length];
+      const nextOrd = parseInt(nextSec.dataset.unrollStep, 10);
+      swapRepeatTo(groupId, nextOrd, true, null);
+    } else if (linkKey.startsWith('near:')) {
+      const parts = linkKey.slice(5).split('->').map(x => parseInt(x, 10));
+      const targetOrd = (activeStep === parts[1]) ? parts[0] : parts[1];
+      selectStep(targetOrd);
+    }
+  }
+
+  function drawRepeatConnectors() {
+    const unrolled = document.querySelector('.hybrid-stage .deck-unrolled');
+    const svg = document.getElementById('repeat-links-svg');
+    if (!unrolled || !svg) return;
+    if (unrolled.offsetParent === null) return;
+
+    const secs = Array.from(unrolled.querySelectorAll('.deck-section'));
+    secs.forEach(s => { s.dataset.linkKeys = ''; });
+    const expandAll = document.body.classList.contains('expand-repeats');
+
+    // Collect Exact-Repeat groups and Near-Repeat links
+    const exactMap = new Map();
+    const nearLinks = [];
+    secs.forEach(sec => {
+      const ord = parseInt(sec.dataset.unrollStep, 10);
+      const gid = sec.dataset.repeatGroup;
+      if (gid) {
+        if (!exactMap.has(gid)) exactMap.set(gid, []);
+        exactMap.get(gid).push(sec);
+      }
+      if (sec.dataset.nearRef !== undefined) {
+        const refOrd = parseInt(sec.dataset.nearRef, 10);
+        const refSec = secs.find(s => parseInt(s.dataset.unrollStep, 10) === refOrd);
+        if (refSec) {
+          nearLinks.push({ key: `near:${refOrd}->${ord}`, refSec, targetSec: sec });
+        }
+      }
+    });
+
+    const linkDescriptors = [];
+    exactMap.forEach((members, gid) => {
+      if (members.length < 2) return;
+      const key = `exact:${gid}`;
+      members.forEach(m => {
+        m.dataset.linkKeys = m.dataset.linkKeys ? `${m.dataset.linkKeys},${key}` : key;
+      });
+      const sourceSec = expandAll
+        ? members[0]
+        : (members.find(s => s.dataset.repeatState === 'expanded') || members[0]);
+      const targets = members.filter(s => s !== sourceSec);
+      linkDescriptors.push({ key, kind: 'exact', members, sourceSec, targets });
+    });
+
+    nearLinks.forEach(nl => {
+      [nl.refSec, nl.targetSec].forEach(m => {
+        m.dataset.linkKeys = m.dataset.linkKeys ? `${m.dataset.linkKeys},${nl.key}` : nl.key;
+      });
+      linkDescriptors.push({
+        key: nl.key,
+        kind: 'near',
+        members: [nl.refSec, nl.targetSec],
+        sourceSec: nl.refSec,
+        targets: [nl.targetSec],
+      });
+    });
+
+    if (!linkDescriptors.length) {
+      svg.innerHTML = '';
+      unrolled.style.paddingLeft = '0px';
+      return;
+    }
+
+    // First measure vertical intervals (header-to-placeholder / header-to-header) to pack lanes cleanly
+    const measureSec = (sec, uRect) => {
+      const collapsed = !expandAll && sec.dataset.repeatState === 'collapsed';
+      if (collapsed) {
+        const ph = sec.querySelector('.repeat-placeholder') || sec;
+        const r = ph.getBoundingClientRect();
+        const midY = (r.top + r.bottom) * 0.5 - uRect.top;
+        return { collapsed: true, leftX: r.left - uRect.left, midY };
+      }
+      const card = sec.querySelector('.deck-card') || sec;
+      const head = sec.querySelector('.deck-header h2') || sec.querySelector('.deck-header') || card;
+      const cr = card.getBoundingClientRect();
+      const hr = head.getBoundingClientRect();
+      const midY = (hr.top + hr.bottom) * 0.5 - uRect.top;
+      return { collapsed: false, leftX: cr.left - uRect.left, midY };
+    };
+
+    let uRect = unrolled.getBoundingClientRect();
+    const measured = linkDescriptors.map(ld => {
+      const srcM = measureSec(ld.sourceSec, uRect);
+      const tgtMs = ld.targets.map(t => ({ sec: t, m: measureSec(t, uRect) }));
+      let minY = srcM.midY;
+      let maxY = srcM.midY;
+      tgtMs.forEach(({ m }) => {
+        minY = Math.min(minY, m.midY);
+        maxY = Math.max(maxY, m.midY);
+      });
+      return { ...ld, srcM, tgtMs, minY, maxY, span: maxY - minY };
+    });
+
+    // Greedy interval lane assignment (shorter spans get inner lane 0 closest to cards)
+    measured.sort((a, b) => a.span - b.span || a.minY - b.minY);
+    const laneIntervals = [];
+    measured.forEach(item => {
+      let assigned = -1;
+      for (let l = 0; l < laneIntervals.length; l++) {
+        const overlaps = laneIntervals[l].some(([a, b]) => !(item.maxY + 6 < a || item.minY - 6 > b));
+        if (!overlaps) {
+          assigned = l;
+          laneIntervals[l].push([item.minY, item.maxY]);
+          break;
+        }
+      }
+      if (assigned === -1) {
+        assigned = laneIntervals.length;
+        laneIntervals.push([[item.minY, item.maxY]]);
+      }
+      item.lane = assigned;
+    });
+
+    const numLanes = Math.max(1, laneIntervals.length);
+    const desiredPad = 15 + numLanes * 9;
+    if (Math.abs(parseFloat(unrolled.style.paddingLeft || '24') - desiredPad) > 0.5) {
+      unrolled.style.paddingLeft = `${desiredPad}px`;
+      uRect = unrolled.getBoundingClientRect();
+      measured.forEach(item => {
+        item.srcM = measureSec(item.sourceSec, uRect);
+        item.tgtMs = item.targets.map(t => ({ sec: t, m: measureSec(t, uRect) }));
+      });
+    }
+
+    const ns = 'http://www.w3.org/2000/svg';
+    svg.innerHTML = '';
+
+    measured.forEach(item => {
+      const { key, kind, members, srcM, tgtMs, lane } = item;
+      const cardLeft = srcM.leftX;
+      const railX = Math.max(3, cardLeft - 11 - lane * 9);
+      const r = 5;
+
+      const sy = srcM.midY;
+      const tickX = cardLeft - 4;
+      let minY = sy;
+      let maxY = sy;
+      tgtMs.forEach(({ m }) => {
+        minY = Math.min(minY, m.midY);
+        maxY = Math.max(maxY, m.midY);
+      });
+
+      const dParts = [];
+      const addAnchorBranch = (y, endX) => {
+        if (Math.abs(y - minY) < 0.8 && maxY - minY > r * 2) {
+          dParts.push(`M ${endX.toFixed(1)} ${y.toFixed(1)} L ${(railX + r).toFixed(1)} ${y.toFixed(1)} Q ${railX.toFixed(1)} ${y.toFixed(1)} ${railX.toFixed(1)} ${(y + r).toFixed(1)}`);
+        } else if (Math.abs(y - maxY) < 0.8 && maxY - minY > r * 2) {
+          dParts.push(`M ${railX.toFixed(1)} ${(y - r).toFixed(1)} Q ${railX.toFixed(1)} ${y.toFixed(1)} ${(railX + r).toFixed(1)} ${y.toFixed(1)} L ${endX.toFixed(1)} ${y.toFixed(1)}`);
+        } else {
+          dParts.push(`M ${railX.toFixed(1)} ${y.toFixed(1)} L ${endX.toFixed(1)} ${y.toFixed(1)}`);
+        }
+      };
+
+      // 1. Single clean origin branch at the expanded section's header (no bottom tick)
+      addAnchorBranch(sy, tickX);
+
+      // 2. Continuous vertical spine from topmost header to bottommost placeholder/header
+      if (maxY - minY > r * 2) {
+        dParts.push(`M ${railX.toFixed(1)} ${(minY + r).toFixed(1)} L ${railX.toFixed(1)} ${(maxY - r).toFixed(1)}`);
+      } else if (maxY > minY) {
+        dParts.push(`M ${railX.toFixed(1)} ${minY.toFixed(1)} L ${railX.toFixed(1)} ${maxY.toFixed(1)}`);
+      }
+
+      // 3. Target branches curving right into each linked placeholder / near-repeat header
+      const arrowPolys = [];
+      tgtMs.forEach(({ m }) => {
+        const ty = m.midY;
+        const endX = m.leftX - 5;
+        addAnchorBranch(ty, endX);
+        const tipX = m.leftX - 2.2;
+        const baseX = tipX - 5.2;
+        arrowPolys.push(`${tipX.toFixed(1)},${ty.toFixed(1)} ${baseX.toFixed(1)},${(ty - 3.1).toFixed(1)} ${baseX.toFixed(1)},${(ty + 3.1).toFixed(1)}`);
+      });
+
+      const isFocused = members.some(m => parseInt(m.dataset.unrollStep, 10) === activeStep);
+      const isHovered = activeHoverLinkKey === key;
+
+      const g = document.createElementNS(ns, 'g');
+      g.setAttribute('class', `rlink-group ${kind === 'near' ? 'is-near' : 'is-exact'}${(isFocused || isHovered) ? ' rlink-active' : ''}`);
+      g.dataset.linkKey = key;
+      g.dataset.focusedLink = isFocused ? 'true' : 'false';
+
+      const dStr = dParts.join(' ');
+      const visPath = document.createElementNS(ns, 'path');
+      visPath.setAttribute('class', 'rlink-stroke');
+      visPath.setAttribute('d', dStr);
+      g.appendChild(visPath);
+
+      // Origin anchor dot at the expanded section header
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('class', 'rlink-fill');
+      dot.setAttribute('cx', tickX.toFixed(1));
+      dot.setAttribute('cy', sy.toFixed(1));
+      dot.setAttribute('r', '2.6');
+      g.appendChild(dot);
+
+      // Target arrowheads pointing straight into the linked placeholder(s)
+      arrowPolys.forEach(pts => {
+        const poly = document.createElementNS(ns, 'polygon');
+        poly.setAttribute('class', 'rlink-fill');
+        poly.setAttribute('points', pts);
+        g.appendChild(poly);
+      });
+
+      // Wide invisible hit path so hovering/clicking the line highlights & swaps linked sections
+      const hitPath = document.createElementNS(ns, 'path');
+      hitPath.setAttribute('class', 'rlink-hit');
+      hitPath.setAttribute('d', dStr);
+      hitPath.addEventListener('mouseenter', () => setRepeatLinkHighlight(key, true));
+      hitPath.addEventListener('mouseleave', () => setRepeatLinkHighlight(key, false));
+      hitPath.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        clickRepeatConnector(key);
+      });
+      g.appendChild(hitPath);
+
+      svg.appendChild(g);
+    });
+  }
+
+  let repeatRedrawRaf = 0;
+  function scheduleRepeatLinksRedraw() {
+    if (repeatRedrawRaf) cancelAnimationFrame(repeatRedrawRaf);
+    repeatRedrawRaf = requestAnimationFrame(() => {
+      repeatRedrawRaf = 0;
+      drawRepeatConnectors();
+    });
+  }
+
+  function expandRepeatGroupMember(groupId, targetOrd) {
+    const members = Array.from(document.querySelectorAll(`.hybrid-stage .deck-unrolled .deck-section[data-repeat-group="${CSS.escape(groupId)}"]`));
+    if (!members.length) return;
+    const targetSec = members.find(s => parseInt(s.dataset.unrollStep, 10) === targetOrd);
+    if (!targetSec) return;
+    const targetLbl = targetSec.dataset.stepLabel || '';
+    members.forEach(sec => {
+      const ord = parseInt(sec.dataset.unrollStep, 10);
+      const isTarget = ord === targetOrd;
+      sec.dataset.repeatState = isTarget ? 'expanded' : 'collapsed';
+      if (!isTarget) {
+        const refEl = sec.querySelector('.rp-ref-name');
+        if (refEl) {
+          const arrow = targetOrd < ord ? '↑' : '↓';
+          refEl.textContent = `${targetLbl} ${arrow}`;
+        }
+      }
+    });
+    drawRepeatConnectors();
+  }
+
+  function swapRepeatTo(groupId, targetOrd, scrollSmooth, ev) {
+    if (ev) ev.stopPropagation();
+    const targetSec = document.querySelector(`.hybrid-stage .deck-unrolled .deck-section[data-unroll-step="${targetOrd}"]`);
+    if (!targetSec) return;
+    const oldTop = targetSec.getBoundingClientRect().top;
+    expandRepeatGroupMember(groupId, targetOrd);
+    if (!scrollSmooth) {
+      const newTop = targetSec.getBoundingClientRect().top;
+      if (Math.abs(newTop - oldTop) > 1) {
+        window.scrollBy(0, newTop - oldTop);
+      }
+    }
+    activeStep = -1;
+    selectStep(targetOrd, !scrollSmooth);
+  }
+
+  function syncNearFoldBtn(sec) {
+    const btn = sec.querySelector('.deck-fold-btn');
+    if (!btn) return;
+    const groups = Array.from(sec.querySelectorAll('.phrase-fold-group'));
+    if (!groups.length) return;
+    const anyFolded = groups.some(g => g.dataset.folded === 'true');
+    const totalBars = sec.dataset.totalBars || '';
+    btn.textContent = anyFolded ? `Show all ${totalBars} bars` : 'Fold same bars';
+  }
+
+  function togglePhraseFold(stripBtn) {
+    const grp = stripBtn.closest('.phrase-fold-group');
+    if (!grp) return;
+    grp.dataset.folded = grp.dataset.folded === 'true' ? 'false' : 'true';
+    const sec = grp.closest('.deck-section');
+    if (sec) syncNearFoldBtn(sec);
+    scheduleRepeatLinksRedraw();
+  }
+
+  function toggleNearFold(ord) {
+    const sec = document.querySelector(`.hybrid-stage .deck-unrolled .deck-section[data-unroll-step="${ord}"]`);
+    if (!sec) return;
+    const groups = Array.from(sec.querySelectorAll('.phrase-fold-group'));
+    if (!groups.length) return;
+    const anyFolded = groups.some(g => g.dataset.folded === 'true');
+    const nextFolded = anyFolded ? 'false' : 'true';
+    groups.forEach(g => { g.dataset.folded = nextFolded; });
+    syncNearFoldBtn(sec);
+    scheduleRepeatLinksRedraw();
   }
 
   function toggleControlsDrawer() {
     const open = document.body.classList.toggle('show-controls');
     document.getElementById('btn-display-pop')?.classList.toggle('active', open);
+    scheduleRepeatLinksRedraw();
   }
 
   function toggleStandMode() {
@@ -2677,9 +3521,10 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       el.classList.remove('dimmed', 'active-var');
     });
     hlSkel('');
+    scheduleRepeatLinksRedraw();
   }
 
-  function selectStep(idx) {
+  function selectStep(idx, skipScroll) {
     const pills = Array.from(document.querySelectorAll('.form-pill'));
     if (idx < 0 || idx >= pills.length) return;
     if (activeStep === idx) { clearStep(); return; }
@@ -2691,6 +3536,12 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
     const pill = pills[idx];
     const secId = pill.dataset.section;
     const round = parseInt(pill.dataset.round, 10);
+
+    // If stepping onto a collapsed exact-repeat section, automatically swap expansion to it!
+    const unrollTarget = document.querySelector(`.hybrid-stage .deck-unrolled .deck-section[data-unroll-step="${idx}"]`);
+    if (unrollTarget && unrollTarget.dataset.repeatGroup && unrollTarget.dataset.repeatState === 'collapsed') {
+      expandRepeatGroupMember(unrollTarget.dataset.repeatGroup, idx);
+    }
 
     // Sync View A (Ribbons)
     document.querySelectorAll('.rib-section').forEach(s => {
@@ -2720,12 +3571,15 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       st.classList.toggle('focused', parseInt(st.dataset.stanzaStep, 10) === idx);
     });
     hlSkel(secId);
+    scheduleRepeatLinksRedraw();
 
     // Scroll active target into view in whichever mode is visible
-    const target = document.body.classList.contains('unroll-form')
-      ? document.querySelector(`.hybrid-stage .deck-unrolled .deck-section[data-unroll-step="${idx}"]`)
-      : document.querySelector(`.hybrid-stage .deck-grouped .deck-section[data-deck-section="${CSS.escape(secId)}"]`);
-    target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (!skipScroll) {
+      const target = document.body.classList.contains('unroll-form')
+        ? unrollTarget
+        : document.querySelector(`.hybrid-stage .deck-grouped .deck-section[data-deck-section="${CSS.escape(secId)}"]`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
 
   function stepForm(delta) {
@@ -2735,6 +3589,23 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       ? (delta > 0 ? 0 : pills.length - 1)
       : (activeStep + delta + pills.length) % pills.length;
     selectStep(next);
+  }
+
+  function onDeckPanelClick(ord, ev) {
+    if (ev && ev.target && ev.target.closest('button, a')) return;
+    if (window.getSelection && window.getSelection().toString().trim().length > 0) return;
+    selectStep(ord);
+  }
+
+  function onRailEmptyClick(ev) {
+    if (!ev || !ev.target) return;
+    if (ev.target.closest('.hskel-card, .hybrid-rail-head, button, a')) return;
+    const cards = document.querySelectorAll('.hybrid-rail .hskel-card');
+    if (cards.length) {
+      const lastCard = cards[cards.length - 1];
+      if (ev.clientY <= lastCard.getBoundingClientRect().bottom) return;
+    }
+    stepForm(1);
   }
 
   document.addEventListener('keydown', (e) => {
@@ -2748,6 +3619,24 @@ pub fn render_songbook_html(tab: &Tab, opts: &SongbookOptions) -> anyhow::Result
       else if (document.body.classList.contains('stand-mode')) toggleStandMode();
     }
   });
+
+  window.addEventListener('DOMContentLoaded', () => {
+    try {
+      const savedFont = localStorage.getItem('songbook_chord_font');
+      if (savedFont && document.querySelector(`[data-cfont="${CSS.escape(savedFont)}"]`)) {
+        setChordFont(savedFont);
+      }
+    } catch (_) {}
+    drawRepeatConnectors();
+    const unrolled = document.querySelector('.hybrid-stage .deck-unrolled');
+    if (unrolled && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => scheduleRepeatLinksRedraw());
+      ro.observe(unrolled);
+    }
+  });
+  window.addEventListener('load', scheduleRepeatLinksRedraw);
+  window.addEventListener('resize', scheduleRepeatLinksRedraw);
+  window.addEventListener('beforeprint', drawRepeatConnectors);
 </script>
 </body>
 </html>
@@ -2928,6 +3817,321 @@ fn format_step_list(form_steps: &[FormStep], sec_id: &str, rounds: &[usize]) -> 
         .join("·")
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct BarVisualSig {
+    chords: Vec<ChordSlotData>,
+    lyrics: Vec<(i32, i32, String)>,
+    picks: Vec<(i32, i32, Vec<(u8, String)>)>,
+}
+
+fn bar_visual_sig(bar: &model::TabBar, meta: &TabMeta) -> BarVisualSig {
+    let chords = extract_chords(bar);
+    let bar_units = bar.bar_units().0.max(0.001);
+
+    let mut lyrics = Vec::new();
+    if let Some(lyrics_lane) = bar.get_lane_of_kind(model::LaneKind::Lyrics, None) {
+        for entry in &lyrics_lane.entries {
+            let dur = Units::from(entry.proto().duration()).0;
+            if dur <= 0.0001 {
+                continue;
+            }
+            if let ProtoEntry::Lyric(LyricEntry::Word(word, _)) = entry.proto() {
+                if !word.text.is_empty() {
+                    let pos_key = ((entry.props.in_bar_pos.0 / bar_units) * 1000.0).round() as i32;
+                    let dur_key = (dur * 1000.0).round() as i32;
+                    lyrics.push((pos_key, dur_key, word.text.clone()));
+                }
+            }
+        }
+    }
+
+    let mut picks = Vec::new();
+    if let Some(strings_lane) = bar.get_lane_of_kind(model::LaneKind::Strings, None) {
+        for entry in &strings_lane.entries {
+            if let Some(pick) = entry.proto().as_fretted6().and_then(|fe| fe.as_pick()) {
+                let notes = pick.get_notes();
+                if notes.is_empty() {
+                    continue;
+                }
+                let pos_key = ((entry.props.in_bar_pos.0 / bar_units) * 1000.0).round() as i32;
+                let dur_key = (Units::from(entry.proto().duration()).0 * 1000.0).round() as i32;
+                let fb_shape = bar.get_fretted_shape6(entry);
+                let resolved: Vec<(u8, String)> = notes
+                    .iter()
+                    .filter(|pn| pn.string >= 1 && pn.string <= 6)
+                    .map(|pn| {
+                        let fret_str = if let Some((fb, shape)) = fb_shape {
+                            fb.shape_pick_fret_note(&meta.scale, &meta.key, &shape, *pn)
+                                .map(|(f, _)| f.to_string())
+                                .unwrap_or_else(|| {
+                                    pn.fret
+                                        .map(|f| f.to_string())
+                                        .unwrap_or_else(|| "x".to_string())
+                                })
+                        } else {
+                            pn.fret
+                                .map(|f| f.to_string())
+                                .unwrap_or_else(|| "x".to_string())
+                        };
+                        (pn.string, fret_str)
+                    })
+                    .collect();
+                picks.push((pos_key, dur_key, resolved));
+            }
+        }
+    }
+
+    BarVisualSig {
+        chords,
+        lyrics,
+        picks,
+    }
+}
+
+#[derive(Clone)]
+enum UnrolledRepeatPlan {
+    Standalone,
+    ExactMember {
+        group_id: String,
+        members: Vec<usize>,
+        initial_expanded: bool,
+    },
+    NearRepeat {
+        ref_ordinal: usize,
+        summary: String,
+        diff_bar_mask: Vec<bool>,
+    },
+}
+
+fn step_display_label(step: &FormStep) -> String {
+    let base = friendly_section_name(&step.section_id, &step.section_kind);
+    if step.total_rounds > 1 {
+        format!("{} {}", base, step.round)
+    } else {
+        base
+    }
+}
+
+fn format_bar_ranges(one_based_bars: &[usize]) -> String {
+    if one_based_bars.is_empty() {
+        return String::new();
+    }
+    let mut ranges: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < one_based_bars.len() {
+        let start = one_based_bars[i];
+        let mut end = start;
+        while i + 1 < one_based_bars.len() && one_based_bars[i + 1] == end + 1 {
+            i += 1;
+            end = one_based_bars[i];
+        }
+        if start == end {
+            ranges.push(start.to_string());
+        } else {
+            ranges.push(format!("{}–{}", start, end));
+        }
+        i += 1;
+    }
+    if one_based_bars.len() == 1 {
+        format!("bar {} differs", ranges[0])
+    } else {
+        format!("bars {} differ", ranges.join(", "))
+    }
+}
+
+fn compute_unrolled_repeat_plans(
+    unrolled_groups: &[(FormStep, Vec<Arc<model::TabBar>>)],
+    meta: &TabMeta,
+) -> Vec<UnrolledRepeatPlan> {
+    let n = unrolled_groups.len();
+    let sigs_per_step: Vec<Vec<BarVisualSig>> = unrolled_groups
+        .iter()
+        .map(|(_, bars)| {
+            bars.iter()
+                .filter(|b| !b.lanes.is_empty())
+                .map(|b| bar_visual_sig(b, meta))
+                .collect()
+        })
+        .collect();
+
+    // 1. Partition steps into Exact-Repeat equivalence classes by (section_id, Vec<BarVisualSig>)
+    let mut exact_groups: Vec<(String, Vec<BarVisualSig>, Vec<usize>)> = Vec::new();
+    let mut step_to_exact_group: Vec<Option<usize>> = vec![None; n];
+    for idx in 0..n {
+        if sigs_per_step[idx].is_empty() {
+            continue;
+        }
+        let sec_id = &unrolled_groups[idx].0.section_id;
+        if let Some(gidx) = exact_groups
+            .iter()
+            .position(|(sid, gsig, _)| sid == sec_id && *gsig == sigs_per_step[idx])
+        {
+            exact_groups[gidx].2.push(idx);
+            step_to_exact_group[idx] = Some(gidx);
+        } else {
+            let gidx = exact_groups.len();
+            exact_groups.push((sec_id.clone(), sigs_per_step[idx].clone(), vec![idx]));
+            step_to_exact_group[idx] = Some(gidx);
+        }
+    }
+
+    // 2. Build per-step plan (ExactMember if group has >=2 members, else check NearRepeat against earlier passes of same section)
+    let mut plans = vec![UnrolledRepeatPlan::Standalone; n];
+    let mut rg_counter = 0usize;
+    let mut group_id_map: HashMap<usize, String> = HashMap::new();
+
+    for idx in 0..n {
+        if let Some(gidx) = step_to_exact_group[idx] {
+            let members = &exact_groups[gidx].2;
+            if members.len() >= 2 {
+                let gid = group_id_map
+                    .entry(gidx)
+                    .or_insert_with(|| {
+                        let id = format!("rg{}", rg_counter);
+                        rg_counter += 1;
+                        id
+                    })
+                    .clone();
+                plans[idx] = UnrolledRepeatPlan::ExactMember {
+                    group_id: gid,
+                    members: members.clone(),
+                    initial_expanded: members[0] == idx,
+                };
+                continue;
+            }
+        }
+
+        // Check earlier passes of the same section_id for a Near-Repeat (>= 60% of current bars identical)
+        let cur_sigs = &sigs_per_step[idx];
+        let cur_len = cur_sigs.len();
+        if cur_len < 2 {
+            continue;
+        }
+        let sec_id = &unrolled_groups[idx].0.section_id;
+        let mut best_ref: Option<(usize, usize)> = None; // (ref_idx, same_count)
+        for ref_idx in 0..idx {
+            if &unrolled_groups[ref_idx].0.section_id != sec_id {
+                continue;
+            }
+            let ref_sigs = &sigs_per_step[ref_idx];
+            if ref_sigs.is_empty() {
+                continue;
+            }
+            let same_count = cur_sigs
+                .iter()
+                .enumerate()
+                .filter(|(b, sig)| ref_sigs.get(*b) == Some(*sig))
+                .count();
+            if best_ref.map_or(true, |(_, best_same)| same_count > best_same) {
+                best_ref = Some((ref_idx, same_count));
+            }
+        }
+
+        if let Some((ref_idx, same_count)) = best_ref {
+            let ref_len = sigs_per_step[ref_idx].len();
+            // Majority match threshold: >= 60% of current pass bars AND >= 40% of reference pass bars
+            if same_count * 5 >= cur_len * 3 && same_count * 5 >= ref_len * 2 {
+                let ref_sigs = &sigs_per_step[ref_idx];
+                let diff_bar_mask: Vec<bool> = cur_sigs
+                    .iter()
+                    .enumerate()
+                    .map(|(b, sig)| ref_sigs.get(b) != Some(sig))
+                    .collect();
+                let diff_one_based: Vec<usize> = diff_bar_mask
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(b, &is_diff)| if is_diff { Some(b + 1) } else { None })
+                    .collect();
+
+                let mut parts: Vec<String> = Vec::new();
+                if diff_one_based.is_empty() {
+                    parts.push(format!("bars 1–{} identical", cur_len));
+                } else {
+                    parts.push(format_bar_ranges(&diff_one_based));
+                }
+                if cur_len < ref_len {
+                    if cur_len + 1 == ref_len {
+                        parts.push(format!("omits bar {}", ref_len));
+                    } else {
+                        parts.push(format!("omits bars {}–{}", cur_len + 1, ref_len));
+                    }
+                } else if cur_len > ref_len {
+                    if ref_len + 1 == cur_len {
+                        parts.push(format!("+bar {}", cur_len));
+                    } else {
+                        parts.push(format!("+bars {}–{}", ref_len + 1, cur_len));
+                    }
+                }
+
+                plans[idx] = UnrolledRepeatPlan::NearRepeat {
+                    ref_ordinal: unrolled_groups[ref_idx].0.ordinal,
+                    summary: parts.join(" · "),
+                    diff_bar_mask,
+                };
+            }
+        }
+    }
+
+    plans
+}
+
+fn repeat_sign_svg(is_open: bool) -> &'static str {
+    if is_open {
+        r#"<svg class="rep-sign-svg" viewBox="0 0 11 20" aria-hidden="true"><rect x="0.8" y="1.5" width="2.3" height="17" rx="0.5" fill="currentColor"/><rect x="4.7" y="1.5" width="1.0" height="17" fill="currentColor"/><circle cx="8.6" cy="7.0" r="1.35" fill="currentColor"/><circle cx="8.6" cy="13.0" r="1.35" fill="currentColor"/></svg>"#
+    } else {
+        r#"<svg class="rep-sign-svg" viewBox="0 0 11 20" aria-hidden="true"><circle cx="2.4" cy="7.0" r="1.35" fill="currentColor"/><circle cx="2.4" cy="13.0" r="1.35" fill="currentColor"/><rect x="5.3" y="1.5" width="1.0" height="17" fill="currentColor"/><rect x="7.9" y="1.5" width="2.3" height="17" rx="0.5" fill="currentColor"/></svg>"#
+    }
+}
+
+fn preview_cue_for_bars(bars: &[&Arc<model::TabBar>]) -> String {
+    let mut lyric_tokens: Vec<LyricTokenData> = Vec::new();
+    for bar in bars {
+        lyric_tokens.extend(extract_lyrics(bar));
+        if lyric_tokens.iter().filter(|t| t.text.is_some()).count() >= 18 {
+            break;
+        }
+    }
+    let joined = join_lyrics_natural(&lyric_tokens);
+    if !joined.is_empty() {
+        let char_count = joined.chars().count();
+        let has_cjk = joined.chars().any(|c| c as u32 > 0x2E7F);
+        let max_chars = if has_cjk { 18 } else { 36 };
+        let snippet = if char_count > max_chars {
+            let cut: String = joined.chars().take(max_chars).collect();
+            format!("{}…", cut.trim_end())
+        } else {
+            joined
+        };
+        return format!("“{}”", snippet);
+    }
+
+    // Instrumental fallback: show first up-to-4 bar chord labels
+    let mut chord_bars: Vec<String> = Vec::new();
+    for bar in bars.iter().take(4) {
+        let ch = extract_chords(bar);
+        let names: Vec<String> = ch
+            .iter()
+            .filter_map(|c| {
+                if !c.label.is_empty() {
+                    Some(c.label.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if !names.is_empty() {
+            chord_bars.push(names.join(" "));
+        }
+    }
+    if chord_bars.is_empty() {
+        String::new()
+    } else if bars.len() > 4 {
+        format!("{}…", chord_bars.join(" · "))
+    } else {
+        chord_bars.join(" · ")
+    }
+}
+
 fn pass_visual_signature(bars: &[Arc<model::TabBar>]) -> Vec<(Vec<ChordSlotData>, Vec<LyricTokenData>, usize)> {
     bars.iter()
         .filter(|b| !b.lanes.is_empty())
@@ -2950,12 +4154,29 @@ fn render_deck_phrases(
     meta: &TabMeta,
     cols: usize,
 ) {
+    render_deck_phrases_inner(html, active_bars, meta, cols, 0, None, None);
+}
+
+fn render_deck_phrases_inner(
+    html: &mut String,
+    active_bars: &[&Arc<model::TabBar>],
+    meta: &TabMeta,
+    cols: usize,
+    bar_offset: usize,
+    diff_bar_mask: Option<&[bool]>,
+    diff_ref_label: Option<&str>,
+) {
+    let phrase_offset = bar_offset / cols.max(1);
     for (pidx, chunk) in active_bars.chunks(cols).enumerate() {
         let chunk_has_lyrics = chunk
             .iter()
             .any(|b| extract_lyrics(b).iter().any(|t| t.text.is_some()));
         let lyr_cls = if chunk_has_lyrics { " has-lyrics" } else { "" };
-        let parity_cls = if pidx % 2 == 1 { " phrase-even" } else { " phrase-odd" };
+        let parity_cls = if (phrase_offset + pidx) % 2 == 1 {
+            " phrase-even"
+        } else {
+            " phrase-odd"
+        };
 
         let _ = write!(html, r#"<div class="deck-phrase{parity_cls}">"#);
 
@@ -2984,9 +4205,19 @@ fn render_deck_phrases(
             html,
             r#"<div class="deck-phrase-grid deck-phrase-chords{lyr_cls}">"#
         );
-        for bar in chunk {
+        for (cidx, bar) in chunk.iter().enumerate() {
+            let global_bidx = bar_offset + pidx * cols + cidx;
+            let is_diff = diff_bar_mask
+                .and_then(|m| m.get(global_bidx))
+                .copied()
+                .unwrap_or(false);
+            let ch_cls = if is_diff {
+                "deck-bar-chords-above is-diff-chords"
+            } else {
+                "deck-bar-chords-above"
+            };
             let ch = extract_chords(bar);
-            html.push_str(r#"<div class="deck-bar-chords-above">"#);
+            let _ = write!(html, r#"<div class="{ch_cls}">"#);
             for slot in &ch {
                 let dur = (slot.dur_key as f32) / 1000.0;
                 let ink = syllable_ink(slot.syllable);
@@ -3005,6 +4236,15 @@ fn render_deck_phrases(
                     r#"<div class="deck-ch-seg" style="flex:{dur:.4} 1 0;color:{ink}"><span class="rib-name">{name_html}</span><span class="rib-roman">{deg_html}</span></div>"#
                 );
             }
+            if is_diff {
+                let bnum = global_bidx + 1;
+                let ref_lbl = diff_ref_label.unwrap_or("earlier pass");
+                let _ = write!(
+                    html,
+                    r#"<span class="diff-bar-tag" title="Bar {bnum} differs from {ref_esc}">Δ{bnum}</span>"#,
+                    ref_esc = escape_html(ref_lbl)
+                );
+            }
             html.push_str("</div>");
         }
         html.push_str("</div>");
@@ -3012,11 +4252,21 @@ fn render_deck_phrases(
         // 3. Consistent colored bar (harmony backdrop + beat grid + beat-positioned lyrics; sleek narrow ribbon if no lyrics)
         let row_lyr_cls = if chunk_has_lyrics { "" } else { " no-lyrics" };
         let _ = write!(html, r#"<div class="deck-phrase-grid deck-bars-row{row_lyr_cls}">"#);
-        for bar in chunk {
+        for (cidx, bar) in chunk.iter().enumerate() {
+            let global_bidx = bar_offset + pidx * cols + cidx;
+            let is_diff = diff_bar_mask
+                .and_then(|m| m.get(global_bidx))
+                .copied()
+                .unwrap_or(false);
+            let bar_cls = if is_diff {
+                r#"deck-bar is-diff-bar" data-bar-diff="true"#
+            } else {
+                "deck-bar"
+            };
             let ch = extract_chords(bar);
             let lyr = extract_lyrics(bar);
             let has_lyrics = lyr.iter().any(|t| t.text.is_some());
-            html.push_str(r#"<div class="deck-bar">"#);
+            let _ = write!(html, r#"<div class="{bar_cls}">"#);
 
             html.push_str(r#"<div class="deck-bar-bg">"#);
             for slot in &ch {
@@ -3050,7 +4300,8 @@ fn render_unrolled_step(
     html: &mut String,
     step: &FormStep,
     bars: &[Arc<model::TabBar>],
-    _form_steps: &[FormStep],
+    form_steps: &[FormStep],
+    repeat_plan: &UnrolledRepeatPlan,
     meta: &TabMeta,
     cols: usize,
 ) {
@@ -3062,6 +4313,9 @@ fn render_unrolled_step(
     let sec_title = friendly_section_name(&step.section_id, &step.section_kind);
     let sec_esc = escape_html(&step.section_id);
     let ord = step.ordinal;
+    let this_label = step_display_label(step);
+    let this_label_esc = escape_html(&this_label);
+    let total_bars = active_bars.len();
     let num_html = if step.total_rounds > 1 {
         format!(r#"<span class="deck-title-num">{}</span>"#, step.round)
     } else {
@@ -3077,15 +4331,114 @@ fn render_unrolled_step(
         ""
     };
 
+    let repeat_attrs = match repeat_plan {
+        UnrolledRepeatPlan::ExactMember {
+            group_id,
+            initial_expanded,
+            ..
+        } => {
+            let st = if *initial_expanded {
+                "expanded"
+            } else {
+                "collapsed"
+            };
+            format!(
+                r#" data-repeat-group="{}" data-repeat-state="{}" data-step-label="{}" data-total-bars="{}""#,
+                escape_html(group_id),
+                st,
+                this_label_esc,
+                total_bars
+            )
+        }
+        UnrolledRepeatPlan::NearRepeat { ref_ordinal, .. } => {
+            format!(
+                r#" data-near-ref="{}" data-step-label="{}" data-total-bars="{}""#,
+                ref_ordinal, this_label_esc, total_bars
+            )
+        }
+        UnrolledRepeatPlan::Standalone => {
+            format!(r#" data-step-label="{}""#, this_label_esc)
+        }
+    };
+
+    // Pre-check whether a NearRepeat has at least one full identical phrase run that folds by default
+    let near_has_folded_phrases = match repeat_plan {
+        UnrolledRepeatPlan::NearRepeat { diff_bar_mask, .. } => active_bars
+            .chunks(cols)
+            .enumerate()
+            .any(|(pidx, ch)| {
+                let start = pidx * cols;
+                let end = start + ch.len();
+                diff_bar_mask[start..end].iter().all(|&is_diff| !is_diff)
+            }),
+        _ => false,
+    };
+
     let _ = write!(
         html,
-        r#"        <section class="deck-section" data-deck-section="{sec_esc}" data-unroll-step="{ord}" data-round="{r}"{sec_tab_attr} onmouseenter="hlSkel('{sec_esc}')" onmouseleave="hlSkel('')">
+        r#"        <section class="deck-section" data-deck-section="{sec_esc}" data-unroll-step="{ord}" data-round="{r}"{sec_tab_attr}{repeat_attrs} onclick="onDeckPanelClick({ord}, event)" onmouseenter="hlSkel('{sec_esc}');hlRepeatPeer({ord}, true)" onmouseleave="hlSkel('');hlRepeatPeer({ord}, false)">
           <div class="deck-header">
-            <div class="deck-title-group"><h2 onclick="selectStep({ord})">{title}{num_html}</h2></div>
-            <div class="deck-tabs">"#,
+            <div class="deck-title-group"><h2>{title}{num_html}</h2>"#,
         r = step.round,
         title = escape_html(&sec_title),
     );
+
+    // Header visual link for Exact Repeat or Near Repeat
+    match repeat_plan {
+        UnrolledRepeatPlan::ExactMember {
+            group_id, members, ..
+        } => {
+            let gid_esc = escape_html(group_id);
+            let _ = write!(
+                html,
+                r#"<span class="repeat-twins-bar" title="100% identical section — click to move expanded view there">{}<span class="repeat-eq-lbl">≡</span>"#,
+                repeat_sign_svg(true)
+            );
+            for &m_idx in members {
+                if let Some(m_step) = form_steps.get(m_idx) {
+                    if m_step.ordinal == ord {
+                        continue;
+                    }
+                    let m_ord = m_step.ordinal;
+                    let m_lbl = step_display_label(m_step);
+                    let arrow = if m_ord < ord { "↑" } else { "↓" };
+                    let _ = write!(
+                        html,
+                        r#"<button type="button" class="repeat-twin-chip" onclick="swapRepeatTo('{gid_esc}', {m_ord}, true, event)" title="Identical to {lbl} — click to open there and collapse here">{lbl} {arrow}</button>"#,
+                        lbl = escape_html(&m_lbl)
+                    );
+                }
+            }
+            let _ = write!(html, "{}</span>", repeat_sign_svg(false));
+        }
+        UnrolledRepeatPlan::NearRepeat {
+            ref_ordinal,
+            summary,
+            ..
+        } => {
+            let ref_lbl = form_steps
+                .iter()
+                .find(|s| s.ordinal == *ref_ordinal)
+                .map(step_display_label)
+                .unwrap_or_else(|| format!("#{}", ref_ordinal + 1));
+            let arrow = if *ref_ordinal < ord { "↑" } else { "↓" };
+            let _ = write!(
+                html,
+                r#"<button type="button" class="near-repeat-badge" onclick="selectStep({ref_ordinal})" title="Mostly identical to {ref_esc} — click to jump to {ref_esc}">≈ {ref_esc} {arrow} · {sum_esc}</button>"#,
+                ref_esc = escape_html(&ref_lbl),
+                sum_esc = escape_html(summary)
+            );
+        }
+        UnrolledRepeatPlan::Standalone => {}
+    }
+
+    html.push_str("</div>\n            <div class=\"deck-tabs\">");
+    if near_has_folded_phrases {
+        let _ = write!(
+            html,
+            r#"<button type="button" class="deck-fold-btn" onclick="toggleNearFold({ord})">Show all {total_bars} bars</button>"#
+        );
+    }
     if sec_has_tab {
         let _ = write!(
             html,
@@ -3095,8 +4448,138 @@ fn render_unrolled_step(
     }
     html.push_str("</div>\n          </div>\n          <div class=\"deck-stage\"><div class=\"deck-card\">");
 
-    render_deck_phrases(html, &active_bars, meta, cols);
-    html.push_str("</div></div>\n        </section>\n");
+    match repeat_plan {
+        UnrolledRepeatPlan::NearRepeat {
+            ref_ordinal,
+            diff_bar_mask,
+            ..
+        } => {
+            let ref_lbl = form_steps
+                .iter()
+                .find(|s| s.ordinal == *ref_ordinal)
+                .map(step_display_label)
+                .unwrap_or_else(|| format!("#{}", ref_ordinal + 1));
+            let num_chunks = (total_bars + cols - 1) / cols;
+            let mut c = 0usize;
+            while c < num_chunks {
+                let start_bar = c * cols;
+                let end_bar = ((c + 1) * cols).min(total_bars);
+                let chunk_all_same = diff_bar_mask[start_bar..end_bar]
+                    .iter()
+                    .all(|&is_diff| !is_diff);
+                if chunk_all_same {
+                    let run_start_bar = start_bar;
+                    let mut run_end_bar = end_bar;
+                    c += 1;
+                    while c < num_chunks {
+                        let sb = c * cols;
+                        let eb = ((c + 1) * cols).min(total_bars);
+                        if diff_bar_mask[sb..eb].iter().all(|&is_diff| !is_diff) {
+                            run_end_bar = eb;
+                            c += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    let count = run_end_bar - run_start_bar;
+                    let bar_word = if count == 1 { "bar" } else { "bars" };
+                    let range_lbl = if count == 1 {
+                        format!("Bar {}", run_start_bar + 1)
+                    } else {
+                        format!("Bars {}–{}", run_start_bar + 1, run_end_bar)
+                    };
+                    let cue = preview_cue_for_bars(&active_bars[run_start_bar..run_end_bar]);
+                    let cue_html = if cue.is_empty() {
+                        String::new()
+                    } else {
+                        format!(r#"<span class="prs-cue">{}</span>"#, escape_html(&cue))
+                    };
+                    let _ = write!(
+                        html,
+                        r#"<div class="phrase-fold-group" data-folded="true"><button type="button" class="phrase-repeat-strip" onclick="togglePhraseFold(this)"><span class="prs-left">{open_svg}<span class="prs-range">{range_esc} ≡ {ref_esc}</span>{cue_html}</span><span class="prs-right"><span class="prs-action">Show {count} {bar_word}</span>{close_svg}</span></button><div class="phrase-fold-body">"#,
+                        open_svg = repeat_sign_svg(true),
+                        close_svg = repeat_sign_svg(false),
+                        range_esc = escape_html(&range_lbl),
+                        ref_esc = escape_html(&ref_lbl),
+                    );
+                    render_deck_phrases_inner(
+                        html,
+                        &active_bars[run_start_bar..run_end_bar],
+                        meta,
+                        cols,
+                        run_start_bar,
+                        None,
+                        None,
+                    );
+                    html.push_str("</div></div>");
+                } else {
+                    render_deck_phrases_inner(
+                        html,
+                        &active_bars[start_bar..end_bar],
+                        meta,
+                        cols,
+                        start_bar,
+                        Some(diff_bar_mask),
+                        Some(&ref_lbl),
+                    );
+                    c += 1;
+                }
+            }
+        }
+        _ => {
+            render_deck_phrases(html, &active_bars, meta, cols);
+        }
+    }
+
+    html.push_str("</div></div>");
+
+    // Emit collapsed Repeat Placeholder for members of an Exact-Repeat equivalence group
+    if let UnrolledRepeatPlan::ExactMember {
+        group_id,
+        members,
+        initial_expanded,
+    } = repeat_plan
+    {
+        let default_ref_idx = if *initial_expanded {
+            members.get(1).copied().unwrap_or(members[0])
+        } else {
+            members[0]
+        };
+        let (ref_ord, ref_lbl) = form_steps
+            .get(default_ref_idx)
+            .map(|s| (s.ordinal, step_display_label(s)))
+            .unwrap_or((0, "Pass 1".to_string()));
+        let arrow = if ref_ord < ord { "↑" } else { "↓" };
+        let rp_num_html = if step.total_rounds > 1 {
+            format!(r#"<span class="rp-num">{}</span>"#, step.round)
+        } else {
+            String::new()
+        };
+        let bar_word = if total_bars == 1 { "bar" } else { "bars" };
+        let cue = preview_cue_for_bars(&active_bars);
+        let preview_txt = if cue.is_empty() {
+            format!("{} {}", total_bars, bar_word)
+        } else {
+            format!("{} {} · {}", total_bars, bar_word, cue)
+        };
+        let _ = write!(
+            html,
+            r#"
+          <button type="button" class="repeat-placeholder" onclick="swapRepeatTo('{gid_esc}', {ord}, false, event)" title="100% identical section — click to expand {this_esc} here and collapse the other copy">
+            <span class="rp-left">{open_svg}<span class="rp-title">{title_esc}{rp_num_html}</span><span class="rp-badge">≡ Same as <span class="rp-ref-name">{ref_esc} {arrow}</span></span><span class="rp-preview">{prev_esc}</span></span>
+            <span class="rp-right">{close_svg}</span>
+          </button>"#,
+            gid_esc = escape_html(group_id),
+            this_esc = this_label_esc,
+            open_svg = repeat_sign_svg(true),
+            close_svg = repeat_sign_svg(false),
+            title_esc = escape_html(&sec_title),
+            ref_esc = escape_html(&ref_lbl),
+            prev_esc = escape_html(&preview_txt),
+        );
+    }
+
+    html.push_str("\n        </section>\n");
 }
 
 /// Shared Z-Deck section renderer (used by View B and View D right stage).
@@ -3342,4 +4825,125 @@ fn render_hskel_ribbon_row(
         html.push_str("</div>");
     }
     html.push_str("</div>\n");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use notation_dsl::prelude::parse_get_tab_file;
+
+    fn parse_inline_dsl(name: &str, dsl_src: &str) -> Tab {
+        let dir = std::env::temp_dir().join("notation_tab_render_tests");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("{}_{}.rs", name, std::process::id()));
+        std::fs::write(&path, dsl_src).unwrap();
+        let tab = parse_get_tab_file(&path.to_string_lossy()).expect("valid inline tab DSL");
+        let _ = std::fs::remove_file(&path);
+        tab
+    }
+
+    #[test]
+    fn formats_bar_ranges_concisely() {
+        assert_eq!(format_bar_ranges(&[6]), "bar 6 differs");
+        assert_eq!(format_bar_ranges(&[6, 7]), "bars 6–7 differ");
+        assert_eq!(format_bar_ranges(&[1, 7, 8, 10]), "bars 1, 7–8, 10 differ");
+    }
+
+    #[test]
+    fn deduplicates_exact_repeated_sections_with_swap_placeholder() {
+        let tab = parse_inline_dsl(
+            "exact_repeat",
+            r#"
+            pub fn new_tab() -> Tab {
+                tab! {
+                    "11111111-1111-4111-8111-111111111111"
+                    Meta: C Major 4 _4 72
+                    Tracks: [
+                        {chord Chord [
+                            $duration = _1
+                            "C" Chord ( 1: 3 5 )
+                            "G" Chord ( 5: 3 5 )
+                        ]}
+                        {lyrics Lyrics [
+                            $duration = _1_4
+                            "v1" Word [ "one" "two" "three" "four" ] |
+                            "v2" Word [ "five" "six" "sev" "eight" ] |
+                            "c1" Word [ "same" "hook" "line" "here" ] |
+                        ]}
+                    ]
+                    Sections: [
+                        {verse Verse [
+                            { chord [ "C" 1 ] lyrics [ "v1" | @ 1 ; "v2" | @ 2 ] }
+                            { chord [ "G" 1 ] lyrics [ "v1" | @ 1 ; "v2" | @ 2 ] }
+                        ]}
+                        {chorus Chorus [
+                            { chord [ "C" 1 ] lyrics [ "c1" | ] }
+                            { chord [ "G" 1 ] lyrics [ "c1" | ] }
+                        ]}
+                    ]
+                    Form: verse chorus verse chorus
+                }
+            }
+            "#,
+        );
+
+        let html = render_songbook_html(&tab, &SongbookOptions::default()).unwrap();
+        // Chorus 1 (step 1) starts expanded; Chorus 2 (step 3) starts collapsed in group rg0
+        assert!(html.contains(r#"data-unroll-step="1" data-round="1" data-repeat-group="rg0" data-repeat-state="expanded""#));
+        assert!(html.contains(r#"data-unroll-step="3" data-round="2" data-repeat-group="rg0" data-repeat-state="collapsed""#));
+        assert!(html.contains("Chorus 2 ↓"));
+        assert!(html.contains("Same as <span class=\"rp-ref-name\">Chorus 1 ↑</span>"));
+        // Distinct verses must NOT be grouped or collapsed
+        assert!(html.contains(r#"data-unroll-step="0" data-round="1" data-step-label="Verse 1""#));
+        assert!(html.contains(r#"data-unroll-step="2" data-round="2" data-step-label="Verse 2""#));
+    }
+
+    #[test]
+    fn folds_identical_phrases_and_marks_diffs_in_near_repeat_sections() {
+        let tab = parse_inline_dsl(
+            "near_repeat",
+            r#"
+            pub fn new_tab() -> Tab {
+                tab! {
+                    "22222222-2222-4222-8222-222222222222"
+                    Meta: G Major 4 _4 76
+                    Tracks: [
+                        {chord Chord [
+                            $duration = _1
+                            "G" Chord ( 1: 3 5 )
+                            "D" Chord ( 5: 3 5 )
+                        ]}
+                        {lyrics Lyrics [
+                            $duration = _1_4
+                            "a" Word [ "shared" "line" "num" "one" ] |
+                            "b1" Word [ "first" "pass" "diff" "bar" ] |
+                            "b2" Word [ "sec" "pass" "new" "words" ] |
+                        ]}
+                    ]
+                    Sections: [
+                        {chorus Chorus [
+                            { chord [ "G" 1 ] lyrics [ "a" | ] }
+                            { chord [ "D" 1 ] lyrics [ "a" | ] }
+                            { chord [ "G" 1 ] lyrics [ "a" | ] }
+                            { chord [ "D" 1 ] lyrics [ "a" | ] }
+                            { chord [ "G" 1 ] lyrics [ "a" | ] }
+                            { chord [ "D" 1 ] lyrics [ "b1" | @ 1 ; "b2" | @ 2 ] }
+                            { chord [ "G" 1 ] lyrics [ "a" | ] }
+                            { chord [ "D" 1 ] lyrics [ "a" | ] }
+                        ]}
+                    ]
+                    Form: chorus chorus
+                }
+            }
+            "#,
+        );
+
+        let html = render_songbook_html(&tab, &SongbookOptions::default()).unwrap();
+        // 7 of 8 bars match -> NearRepeat referencing Chorus 1 with bar 6 differing
+        assert!(html.contains("≈ Chorus 1 ↑ · bar 6 differs"));
+        assert!(html.contains("Bars 1–4 ≡ Chorus 1"));
+        assert!(html.contains("Show all 8 bars"));
+        assert!(html.contains(r#"data-bar-diff="true""#));
+        assert!(html.contains(">Δ6</span>"));
+    }
 }
