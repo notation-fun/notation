@@ -650,7 +650,7 @@ pub(crate) fn join_lyrics_natural(tokens: &[LyricTokenData]) -> String {
 fn render_ribbon_segments(slots: &[ChordSlotData], _compact_deg: bool) -> String {
     let mut s = String::new();
     for slot in slots {
-        let dur = (slot.dur_key as f32) / 1000.0;
+        let weight = slot.dur_key.max(1);
         let accent = syllable_bg(slot.syllable);
         let tint = syllable_tint(slot.syllable);
         let ink = syllable_ink(slot.syllable);
@@ -666,7 +666,7 @@ fn render_ribbon_segments(slots: &[ChordSlotData], _compact_deg: bool) -> String
         };
         let _ = write!(
             s,
-            r#"<div class="rib-seg" style="flex:{dur:.4} 1 0;background:{tint};border-top-color:{accent};color:{ink}"><span class="rib-name">{name_html}</span><span class="rib-roman">{deg_html}</span></div>"#
+            r#"<div class="rib-seg" style="flex:{weight} 1 0;background:{tint};border-top-color:{accent};color:{ink}"><span class="rib-name">{name_html}</span><span class="rib-roman">{deg_html}</span></div>"#
         );
     }
     s
@@ -675,17 +675,17 @@ fn render_ribbon_segments(slots: &[ChordSlotData], _compact_deg: bool) -> String
 fn render_lyric_flex(tokens: &[LyricTokenData]) -> String {
     let mut s = String::new();
     for tok in tokens {
-        let dur = (tok.dur_key as f32) / 1000.0;
+        let weight = tok.dur_key.max(1);
         match &tok.text {
             Some(word) => {
                 let _ = write!(
                     s,
-                    r#"<span class="l-word" style="flex:{dur:.4} 0 auto">{}</span>"#,
+                    r#"<span class="l-word" style="flex:{weight} 0 auto">{}</span>"#,
                     escape_html(word)
                 );
             }
             None => {
-                let _ = write!(s, r#"<span class="l-rest" style="flex:{dur:.4} 1 0"></span>"#);
+                let _ = write!(s, r#"<span class="l-rest" style="flex:{weight} 1 0"></span>"#);
             }
         }
     }
@@ -4219,7 +4219,7 @@ fn render_deck_phrases_inner(
             let ch = extract_chords(bar);
             let _ = write!(html, r#"<div class="{ch_cls}">"#);
             for slot in &ch {
-                let dur = (slot.dur_key as f32) / 1000.0;
+                let weight = slot.dur_key.max(1);
                 let ink = syllable_ink(slot.syllable);
                 let name_html = if slot.label.is_empty() {
                     slot.degree_html.clone()
@@ -4233,7 +4233,7 @@ fn render_deck_phrases_inner(
                 };
                 let _ = write!(
                     html,
-                    r#"<div class="deck-ch-seg" style="flex:{dur:.4} 1 0;color:{ink}"><span class="rib-name">{name_html}</span><span class="rib-roman">{deg_html}</span></div>"#
+                    r#"<div class="deck-ch-seg" style="flex:{weight} 1 0;color:{ink}"><span class="rib-name">{name_html}</span><span class="rib-roman">{deg_html}</span></div>"#
                 );
             }
             if is_diff {
@@ -4270,12 +4270,12 @@ fn render_deck_phrases_inner(
 
             html.push_str(r#"<div class="deck-bar-bg">"#);
             for slot in &ch {
-                let dur = (slot.dur_key as f32) / 1000.0;
+                let weight = slot.dur_key.max(1);
                 let accent = syllable_bg(slot.syllable);
                 let tint = syllable_tint(slot.syllable);
                 let _ = write!(
                     html,
-                    r#"<div class="deck-bg-seg" style="flex:{dur:.4} 1 0;background:{tint};border-top-color:{accent}"></div>"#
+                    r#"<div class="deck-bg-seg" style="flex:{weight} 1 0;background:{tint};border-top-color:{accent}"></div>"#
                 );
             }
             html.push_str("</div>");
@@ -4945,5 +4945,37 @@ mod tests {
         assert!(html.contains("Show all 8 bars"));
         assert!(html.contains(r#"data-bar-diff="true""#));
         assert!(html.contains(">Δ6</span>"));
+    }
+
+    #[test]
+    fn fills_full_bar_width_for_three_four_time_signature() {
+        let tab = parse_inline_dsl(
+            "three_four_bar",
+            r#"
+            pub fn new_tab() -> Tab {
+                tab! {
+                    "33333333-3333-4333-8333-333333333333"
+                    Meta: E Minor 3 _4 118
+                    Tracks: [
+                        {chord Chord [
+                            $duration = D_1_2
+                            "Em" Chord ( 6: 3- 5 )
+                        ]}
+                    ]
+                    Sections: [
+                        {verse Verse [
+                            { chord [ "Em" 1 ] }
+                        ]}
+                    ]
+                    Form: verse
+                }
+            }
+            "#,
+        );
+        let html = render_songbook_html(&tab, &SongbookOptions::default()).unwrap();
+        // Sum of flex-grow must be >= 1 (integer dur_key = 750) so CSS flex fills 100% of 3/4 bars
+        assert!(html.contains(r#"class="deck-bg-seg" style="flex:750 1 0;"#));
+        assert!(html.contains(r#"class="rib-seg" style="flex:750 1 0;"#));
+        assert!(!html.contains("flex:0.7500 1 0"));
     }
 }
